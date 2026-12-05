@@ -148,38 +148,44 @@ const api = {
             headers[csrfHeader] = csrfToken;
         }
 
-        const options = { method, headers, credentials: 'include' };
+        const config = {
+            method,
+            url: targetUrl,
+            headers,
+            withCredentials: true
+        };
         if (body !== null && method !== 'GET') {
-            options.body = JSON.stringify(body);
+            config.data = body;
         }
 
-        const response = await fetch(targetUrl, options);
-
-        if (response.status === 401) {
-            if (!window.location.pathname.startsWith('/login')) {
-                alert('세션이 만료되었습니다. 다시 로그인해주세요.');
-                window.location.href = '/login';
+        try {
+            const response = await axios(config);
+            if (response.status === 204) return null;
+            return response.data;
+        } catch (error) {
+            const response = error.response;
+            if (!response) {
+                throw new Error('서버와 통신할 수 없습니다.');
             }
-            throw new Error('Unauthorized');
-        }
-        if (response.status === 403) {
-            alert('해당 작업에 대한 권한이 없습니다.');
-            throw new Error('Forbidden');
-        }
-        if (response.status === 204) return null;
 
-        const contentType = response.headers.get('content-type') || '';
-        const data = contentType.includes('application/json')
-            ? await response.json()
-            : await response.text();
+            if (response.status === 401) {
+                if (!window.location.pathname.startsWith('/login')) {
+                    alert('세션이 만료되었습니다. 다시 로그인해주세요.');
+                    window.location.href = '/login';
+                }
+                throw new Error('Unauthorized');
+            }
+            if (response.status === 403) {
+                alert('해당 작업에 대한 권한이 없습니다.');
+                throw new Error('Forbidden');
+            }
 
-        if (!response.ok) {
+            const data = response.data;
             const msg = (data && data.message)
                 ? data.message
                 : (typeof data === 'string' && data ? data : `요청 처리 중 오류가 발생했습니다. (${response.status})`);
             throw new Error(msg);
         }
-        return data;
     },
 
     async request(method, url, body = null, params = {}) {
@@ -590,13 +596,71 @@ const api = {
     },
 
     async downloadExcel(url, params = {}) {
-        alert('현재 조회된 데이터를 CSV 파일로 다운로드합니다.');
-        const csv = '\uFEFF항목,생성일\nERP 데이터 내보내기,' + new Date().toISOString().slice(0, 10);
-        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-        const link = document.createElement('a');
-        link.href = URL.createObjectURL(blob);
-        link.download = 'erp_export.csv';
-        link.click();
+        // 1. 프론트 호출 URL을 백엔드 실제 엑셀 API 경로로 매핑 (필요 시 백엔드 컨트롤러 경로에 맞게 수정)
+        const routeMap = {
+            '/api/employees/excel': '/api/employee/excel',
+            '/api/tax-invoice/excel': '/api/finance/tax-invoices/excel',
+            '/api/purchase/excel': '/api/purchase/orders/excel'
+            // '/api/board/excel', '/api/leave/excel', '/api/asset/excel', '/api/items/excel', '/api/permissions/...' 등은 동일하면 그대로 사용
+        };
+        const mappedPath = routeMap[url] || url;
+        const fullUrl = this.buildUrl(mappedPath, params);
+        const targetUrl = fullUrl.startsWith('http') ? fullUrl : `${API_BASE_URL}${fullUrl}`;
+
+        try {
+            // 2. 반드시 responseType: 'blob' 설정 (미설정 시 엑셀 바이너리가 깨짐)
+            const response = await axios.get(targetUrl, {
+                responseType: 'blob',
+                withCredentials: true
+            });
+
+            // 3. 백엔드 Content-Disposition 헤더에서 파일명 추출 (없으면 기본값 사용)
+            let fileName = 'erp_export.xlsx';
+            const disposition = response.headers['content-disposition'];
+            if (disposition) {
+                const utf8Match = disposition.match(/filename\*=UTF-8''([^;]+)/i);
+                const plainMatch = disposition.match(/filename="?([^";]+)"?/i);
+                if (utf8Match && utf8Match[1]) {
+                    fileName = decodeURIComponent(utf8Match[1]);
+                } else if (plainMatch && plainMatch[1]) {
+                    fileName = plainMatch[1];
+                }
+            }
+
+            // 4. 브라우저 다운로드 트리거
+            const blob = new Blob([response.data], {
+                type: response.headers['content-type'] || 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+            });
+            const downloadUrl = window.URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = downloadUrl;
+            link.download = fileName;
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            window.URL.revokeObjectURL(downloadUrl);
+        } catch (error) {
+            const status = error.response?.status;
+            if (status === 401) {
+                alert('세션이 만료되었습니다. 다시 로그인해주세요.');
+                window.location.href = '/login';
+                return;
+            }
+            if (status === 403) {
+                alert('엑셀 다운로드 권한이 없습니다.');
+                return;
+            }
+            // 서버가 에러 메시지를 JSON(Blob 형태)으로 내려준 경우 텍스트로 파싱해서 출력
+            if (error.response?.data instanceof Blob) {
+                const text = await error.response.data.text();
+                try {
+                    const errJson = JSON.parse(text);
+                    alert(errJson.message || '엑셀 다운로드 중 오류가 발생했습니다.');
+                    return;
+                } catch (_) {}
+            }
+            alert('엑셀 다운로드 중 오류가 발생했습니다.');
+        }
     }
 };
 
