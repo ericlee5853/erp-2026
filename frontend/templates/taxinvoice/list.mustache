@@ -1,0 +1,312 @@
+{{> layout/header}}
+
+<div class="d-flex justify-content-between align-items-center mb-3 border-bottom pb-2">
+    <div>
+        <h1 class="h5 fw-bold mb-0">회계 · 테스트 세금계산서 관리</h1>
+    </div>
+    <div class="d-flex gap-2">
+        <button type="button" class="btn btn-outline-dark btn-sm rounded-0" id="btnExportTaxExcel">엑셀 다운로드</button>
+        <button type="button" class="btn btn-dark btn-sm rounded-0" data-bs-toggle="modal" data-bs-target="#issueInvoiceModal">+ 세금계산서 발행 요청</button>
+    </div>
+</div>
+
+<!-- 상단 요약 카드 -->
+<div class="row g-2 mb-3">
+    <div class="col-md-3">
+        <div class="card card-enterprise p-2">
+            <div class="text-muted fw-bold" style="font-size: 11px;">전체 발행 건수</div>
+            <div class="fw-bold fs-4 my-1" id="statTotalCount">0건</div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card card-enterprise p-2">
+            <div class="text-muted fw-bold" style="font-size: 11px;">발행 완료 (ISSUED)</div>
+            <div class="fw-bold fs-4 my-1 text-success" id="statIssuedCount">0건</div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card card-enterprise p-2">
+            <div class="text-muted fw-bold" style="font-size: 11px;">확인 필요 / 실패</div>
+            <div class="fw-bold fs-4 my-1 text-danger" id="statErrorCount">0건</div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card card-enterprise p-2">
+            <div class="text-muted fw-bold" style="font-size: 11px;">발행 완료 합계금액</div>
+            <div class="fw-bold fs-4 my-1 text-primary" id="statIssuedAmount">0원</div>
+        </div>
+    </div>
+</div>
+
+<!-- 목록 테이블 -->
+<div class="card card-enterprise" style="min-height: 460px; display: flex; flex-direction: column; justify-content: space-between;">
+    <div>
+        <div class="card-header-enterprise px-3 py-2 d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <span>세금계산서 발행 내역 (<strong id="totalListInfo">총 0건</strong>)</span>
+            <div class="btn-group btn-group-sm" role="group" id="statusFilterGroup">
+                <button type="button" class="btn btn-outline-secondary rounded-0 filter-btn active" data-status="">전체</button>
+                <button type="button" class="btn btn-outline-secondary rounded-0 filter-btn" data-status="ISSUED">발행완료</button>
+                <button type="button" class="btn btn-outline-secondary rounded-0 filter-btn" data-status="REQUESTED">요청됨</button>
+                <button type="button" class="btn btn-outline-secondary rounded-0 filter-btn" data-status="UNKNOWN">결과불명</button>
+                <button type="button" class="btn btn-outline-secondary rounded-0 filter-btn" data-status="FAILED">발행실패</button>
+            </div>
+        </div>
+
+        <div class="p-3 pb-0">
+            <table class="table table-hover table-enterprise mb-0">
+                <thead>
+                <tr>
+                    <th>문서키 (DocumentKey)</th>
+                    <th>거래처명 (사업자번호)</th>
+                    <th>작성일자</th>
+                    <th class="text-end">공급가액</th>
+                    <th class="text-end">세액</th>
+                    <th class="text-end">합계금액</th>
+                    <th class="text-center">발행 상태</th>
+                    <th>요청 시각</th>
+                    <th class="text-center">관리</th>
+                </tr>
+                </thead>
+                <tbody id="taxInvoiceTableBody">
+                <tr>
+                    <td colspan="9" class="text-center py-5 text-muted">데이터를 불러오는 중입니다...</td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+    <nav class="p-3 pt-2 mt-2 border-top" id="tax-pagination"></nav>
+</div>
+
+<!-- 1. 세금계산서 신규 발행 모달 -->
+<div class="modal fade" id="issueInvoiceModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content rounded-0">
+            <div class="modal-header">
+                <h5 class="modal-title fs-6 fw-bold">테스트 세금계산서 발행 요청</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <form id="issueInvoiceForm">
+                <div class="modal-body">
+                    <div class="row g-2">
+                        <div class="col-md-6">
+                            <label class="form-label" style="font-size: 12px;">문서키 (DocumentKey, 최대 24자) <span class="text-danger">*</span></label>
+                            <div class="input-group input-group-sm">
+                                <input type="text" class="form-control rounded-0" name="documentKey" id="inputDocumentKey" maxlength="24" required>
+                                <button type="button" class="btn btn-outline-secondary rounded-0" id="btnGenDocKey">자동생성</button>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label" style="font-size: 12px;">작성일자 <span class="text-danger">*</span></label>
+                            <input type="date" class="form-control form-control-sm rounded-0" name="writtenDate" id="inputWrittenDate" required>
+                        </div>
+
+                        <div class="col-12 mt-3 border-bottom pb-1 fw-bold" style="font-size: 12px;">공급자 정보 (당사)</div>
+                        <div class="col-md-6">
+                            <label class="form-label" style="font-size: 12px;">공급자 사업자번호 <span class="text-danger">*</span></label>
+                            <input type="text" class="form-control form-control-sm rounded-0" name="sellerRegNo" value="123-45-67890" required>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label" style="font-size: 12px;">공급자 상호 <span class="text-danger">*</span></label>
+                            <input type="text" class="form-control form-control-sm rounded-0" name="sellerName" value="(주)팀일레븐ERP" required>
+                        </div>
+
+                        <div class="col-12 mt-3 border-bottom pb-1 fw-bold" style="font-size: 12px;">공급받는자 정보 (거래처)</div>
+                        <div class="col-md-6">
+                            <label class="form-label" style="font-size: 12px;">거래처 사업자번호 <span class="text-danger">*</span></label>
+                            <input type="text" class="form-control form-control-sm rounded-0" name="buyerRegNo" placeholder="예: 220-81-62517" required>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label" style="font-size: 12px;">거래처 상호 <span class="text-danger">*</span></label>
+                            <input type="text" class="form-control form-control-sm rounded-0" name="buyerName" placeholder="예: (주)한국오피스" required>
+                        </div>
+
+                        <div class="col-12 mt-3 border-bottom pb-1 fw-bold" style="font-size: 12px;">품목 및 금액</div>
+                        <div class="col-md-4">
+                            <label class="form-label" style="font-size: 12px;">공급가액 (원) <span class="text-danger">*</span></label>
+                            <input type="number" class="form-control form-control-sm text-end rounded-0" name="supplyAmount" id="inputSupplyAmount" min="0" step="1" required>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label" style="font-size: 12px;">세액 (10% 자동계산) <span class="text-danger">*</span></label>
+                            <input type="number" class="form-control form-control-sm text-end rounded-0" name="taxAmount" id="inputTaxAmount" min="0" step="1" required>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label" style="font-size: 12px;">합계금액 (원)</label>
+                            <input type="text" class="form-control form-control-sm text-end bg-light fw-bold rounded-0" id="displayTotalAmount" value="0" readonly>
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label" style="font-size: 12px;">품목 및 비고</label>
+                            <input type="text" class="form-control form-control-sm rounded-0" name="itemName" placeholder="예: 사무용 소모품 일체">
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary btn-sm rounded-0" data-bs-dismiss="modal">취소</button>
+                    <button type="submit" class="btn btn-dark btn-sm rounded-0">팝빌 테스트 발행 요청</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- 2. 세금계산서 상세 조회 및 결과 재확인 모달 -->
+<div class="modal fade" id="detailInvoiceModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content rounded-0">
+            <div class="modal-header">
+                <h5 class="modal-title fs-6 fw-bold">세금계산서 발행 상세</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body" id="detailInvoiceBody"></div>
+            <div class="modal-footer justify-content-between">
+                <button type="button" class="btn btn-outline-dark btn-sm rounded-0" id="btnRefreshStatus">팝빌 발행 결과 재확인</button>
+                <button type="button" class="btn btn-secondary btn-sm rounded-0" data-bs-dismiss="modal">닫기</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+{{> layout/footer}}
+
+<script>
+    document.addEventListener('DOMContentLoaded', () => {
+        let currentStatus = '';
+        let currentPage = 0;
+        let selectedInvoiceId = null;
+
+        const generateDocKey = () => {
+            const ymd = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+            const rand = Math.floor(100000 + Math.random() * 900000);
+            return `TAX-${ymd}-${rand}`;
+        };
+
+        document.getElementById('issueInvoiceModal').addEventListener('show.bs.modal', () => {
+            document.getElementById('inputDocumentKey').value = generateDocKey();
+            document.getElementById('inputWrittenDate').value = new Date().toISOString().slice(0, 10);
+            document.getElementById('displayTotalAmount').value = '0';
+        });
+
+        document.getElementById('btnGenDocKey').addEventListener('click', () => {
+            document.getElementById('inputDocumentKey').value = generateDocKey();
+        });
+
+        const supplyInput = document.getElementById('inputSupplyAmount');
+        const taxInput = document.getElementById('inputTaxAmount');
+        const totalDisplay = document.getElementById('displayTotalAmount');
+
+        const updateAmounts = (autoTax = false) => {
+            const supply = Number(supplyInput.value || 0);
+            if (autoTax) taxInput.value = Math.floor(supply * 0.1);
+            const tax = Number(taxInput.value || 0);
+            totalDisplay.value = (supply + tax).toLocaleString();
+        };
+
+        supplyInput.addEventListener('input', () => updateAmounts(true));
+        taxInput.addEventListener('input', () => updateAmounts(false));
+
+        const loadInvoices = async (page = 0) => {
+            currentPage = page;
+            const query = new URLSearchParams({ page });
+            if (currentStatus) query.append('status', currentStatus);
+
+            const res = await api.get(`/api/tax-invoice/list?${query.toString()}`);
+            const list = res.content || res || [];
+
+            document.getElementById('statTotalCount').textContent = `${list.length}건`;
+            const issued = list.filter(i => i.status === 'ISSUED');
+            const errors = list.filter(i => i.status === 'UNKNOWN' || i.status === 'FAILED');
+            const issuedSum = issued.reduce((acc, cur) => acc + Number(cur.supplyAmount || 0) + Number(cur.taxAmount || 0), 0);
+
+            document.getElementById('statIssuedCount').textContent = `${issued.length}건`;
+            document.getElementById('statErrorCount').textContent = `${errors.length}건`;
+            document.getElementById('statIssuedAmount').textContent = `${issuedSum.toLocaleString()}원`;
+            document.getElementById('totalListInfo').textContent = `총 ${list.length}건`;
+
+            const tbody = document.getElementById('taxInvoiceTableBody');
+            if (list.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="9" class="text-center py-5 text-muted">조회된 세금계산서 내역이 없습니다.</td></tr>';
+            } else {
+                tbody.innerHTML = list.map(item => {
+                    const supply = Number(item.supplyAmount || 0);
+                    const tax = Number(item.taxAmount || 0);
+                    const total = supply + tax;
+                    return `
+                    <tr>
+                        <td class="fw-bold">${erpUI.escapeHtml(item.documentKey)}</td>
+                        <td>
+                            <div class="fw-bold">${erpUI.escapeHtml(item.buyerName)}</div>
+                            <div class="text-muted" style="font-size:11px;">${erpUI.escapeHtml(item.buyerRegNo || '-')}</div>
+                        </td>
+                        <td>${erpUI.escapeHtml(item.writtenDate || '-')}</td>
+                        <td class="text-end">${supply.toLocaleString()}원</td>
+                        <td class="text-end">${tax.toLocaleString()}원</td>
+                        <td class="text-end fw-bold">${total.toLocaleString()}원</td>
+                        <td class="text-center">${erpUI.renderBadge(item.status)}</td>
+                        <td class="text-muted">${erpUI.escapeHtml(item.requestedAt || '-')}</td>
+                        <td class="text-center">
+                            <button type="button" class="btn btn-sm btn-outline-dark rounded-0 py-0 btn-detail" style="font-size:11px;" data-id="${item.id}">상세</button>
+                        </td>
+                    </tr>`;
+                }).join('');
+            }
+            erpUI.renderPagination('tax-pagination', currentPage, res?.totalPages ?? 1, loadInvoices);
+        };
+
+        document.querySelectorAll('#statusFilterGroup button').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('#statusFilterGroup button').forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                currentStatus = btn.dataset.status;
+                loadInvoices(0);
+            });
+        });
+
+        document.getElementById('issueInvoiceForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const payload = Object.fromEntries(new FormData(e.target).entries());
+            payload.supplyAmount = Number(payload.supplyAmount);
+            payload.taxAmount = Number(payload.taxAmount);
+
+            await api.post('/api/tax-invoice/issue', payload);
+            bootstrap.Modal.getInstance(document.getElementById('issueInvoiceModal')).hide();
+            e.target.reset();
+            loadInvoices(0);
+        });
+
+        document.getElementById('taxInvoiceTableBody').addEventListener('click', async (e) => {
+            const btn = e.target.closest('.btn-detail');
+            if (!btn) return;
+            selectedInvoiceId = btn.dataset.id;
+
+            const item = await api.get(`/api/tax-invoice/${selectedInvoiceId}`);
+            const total = Number(item.supplyAmount || 0) + Number(item.taxAmount || 0);
+
+            document.getElementById('detailInvoiceBody').innerHTML = `
+                <table class="table table-bordered table-enterprise mb-0">
+                    <tr><th class="bg-light" style="width: 35%;">문서키</th><td class="fw-bold">${erpUI.escapeHtml(item.documentKey)}</td></tr>
+                    <tr><th class="bg-light">발행 상태</th><td>${erpUI.renderBadge(item.status)}</td></tr>
+                    <tr><th class="bg-light">국세청 승인번호</th><td>${erpUI.escapeHtml(item.ntsConfirmNum || '미확정')}</td></tr>
+                    <tr><th class="bg-light">공급자</th><td>${erpUI.escapeHtml(item.sellerName)} (${erpUI.escapeHtml(item.sellerRegNo)})</td></tr>
+                    <tr><th class="bg-light">공급받는자</th><td>${erpUI.escapeHtml(item.buyerName)} (${erpUI.escapeHtml(item.buyerRegNo)})</td></tr>
+                    <tr><th class="bg-light">공급가액 / 세액</th><td>${Number(item.supplyAmount).toLocaleString()}원 / ${Number(item.taxAmount).toLocaleString()}원</td></tr>
+                    <tr><th class="bg-light">합계금액</th><td class="fw-bold">${total.toLocaleString()}원</td></tr>
+                    <tr><th class="bg-light">품목</th><td>${erpUI.escapeHtml(item.itemName || '-')}</td></tr>
+                    <tr><th class="bg-light">발행 확인 시각</th><td>${erpUI.escapeHtml(item.issuedAt || '미확정')}</td></tr>
+                </table>`;
+            new bootstrap.Modal(document.getElementById('detailInvoiceModal')).show();
+        });
+
+        document.getElementById('btnRefreshStatus').addEventListener('click', async () => {
+            if (!selectedInvoiceId) return;
+            await api.post(`/api/tax-invoice/${selectedInvoiceId}/refresh`, {});
+            bootstrap.Modal.getInstance(document.getElementById('detailInvoiceModal')).hide();
+            loadInvoices(currentPage);
+        });
+
+        document.getElementById('btnExportTaxExcel').addEventListener('click', () => {
+            api.downloadExcel('/api/tax-invoice/excel', currentStatus ? { status: currentStatus } : {});
+        });
+
+        loadInvoices(0);
+    });
+</script>

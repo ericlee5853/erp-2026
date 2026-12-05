@@ -1,0 +1,205 @@
+{{> layout/header}}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h5 class="fw-bold mb-0">자동 권한 부여 규칙 관리</h5>
+    <button type="button" id="btnRuleExcel" class="btn btn-outline-success btn-sm rounded-0">엑셀 다운로드</button>
+</div>
+
+<div class="erp-card p-3 mb-3">
+    <form id="ruleForm" class="row g-2 align-items-end">
+        <div class="col-md-3">
+            <label class="form-label small fw-bold">부여 역할 (필수)</label>
+            <select name="roleId" id="ruleRoleSelect" class="form-select form-select-sm rounded-0" required></select>
+        </div>
+        <div class="col-md-2">
+            <label class="form-label small fw-bold">부서 조건</label>
+            <select name="departmentId" id="ruleDeptSelect" class="form-select form-select-sm rounded-0"><option value="">조건 없음</option></select>
+        </div>
+        <div class="col-md-2">
+            <label class="form-label small fw-bold">직급 조건</label>
+            <select name="gradeId" id="ruleGradeSelect" class="form-select form-select-sm rounded-0"><option value="">조건 없음</option></select>
+        </div>
+        <div class="col-md-2">
+            <label class="form-label small fw-bold">직책 조건</label>
+            <select name="titleId" id="ruleTitleSelect" class="form-select form-select-sm rounded-0"><option value="">조건 없음</option></select>
+        </div>
+        <div class="col-md-3">
+            <button type="submit" class="btn btn-dark btn-sm rounded-0 w-100">+ 자동 규칙 추가</button>
+        </div>
+    </form>
+</div>
+
+<div class="erp-card">
+    <table class="table table-hover mb-0">
+        <thead>
+        <tr>
+            <th>규칙 ID</th>
+            <th>대상 역할</th>
+            <th>부서 조건</th>
+            <th>직급 조건</th>
+            <th>직책 조건</th>
+            <th>관리</th>
+        </tr>
+        </thead>
+        <tbody id="ruleTableBody">
+        <tr><td colspan="6" class="text-center text-muted py-4">불러오는 중...</td></tr>
+        </tbody>
+    </table>
+</div>
+
+<!-- 규칙 수정 모달 -->
+<div class="modal fade" id="editRuleModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content rounded-0">
+            <div class="modal-header">
+                <h5 class="modal-title fs-6 fw-bold">자동 권한 규칙 수정</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="edit-rule-id">
+                <div class="mb-2">
+                    <label class="form-label small fw-bold">부여 역할 (필수)</label>
+                    <select id="editRuleRoleSelect" class="form-select form-select-sm rounded-0"></select>
+                </div>
+                <div class="mb-2">
+                    <label class="form-label small fw-bold">부서 조건</label>
+                    <select id="editRuleDeptSelect" class="form-select form-select-sm rounded-0"></select>
+                </div>
+                <div class="mb-2">
+                    <label class="form-label small fw-bold">직급 조건</label>
+                    <select id="editRuleGradeSelect" class="form-select form-select-sm rounded-0"></select>
+                </div>
+                <div class="mb-2">
+                    <label class="form-label small fw-bold">직책 조건</label>
+                    <select id="editRuleTitleSelect" class="form-select form-select-sm rounded-0"></select>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-dark btn-sm rounded-0" onclick="updateRule()">규칙 저장</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+{{> layout/footer}}
+
+<script>
+    let cachedRules = [];
+
+    document.addEventListener('DOMContentLoaded', () => {
+        loadRules();
+
+        document.getElementById('btnRuleExcel').addEventListener('click', () => {
+            api.downloadExcel('/api/permissions/rules/excel');
+        });
+
+        document.getElementById('ruleForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const raw = Object.fromEntries(new FormData(e.target).entries());
+            const payload = {
+                roleId: Number(raw.roleId),
+                departmentId: raw.departmentId ? Number(raw.departmentId) : null,
+                gradeId: raw.gradeId ? Number(raw.gradeId) : null,
+                titleId: raw.titleId ? Number(raw.titleId) : null
+            };
+            if (!payload.departmentId && !payload.gradeId && !payload.titleId) {
+                alert('부서, 직급, 직책 조건 중 하나 이상을 선택해야 합니다.');
+                return;
+            }
+            try {
+                await api.post('/api/permissions/rules/new', payload);
+                loadRules();
+            } catch (err) {
+                alert(err.message);
+            }
+        });
+    });
+
+    async function loadRules() {
+        const tbody = document.getElementById('ruleTableBody');
+        try {
+            const data = await api.get('/api/permissions/rules');
+            const roleOpts = (data.roles || []).map(r => `<option value="${r.id}">${erpUI.escapeHtml(r.name)}</option>`).join('');
+            const deptOpts = '<option value="">조건 없음</option>' + (data.departments || []).map(d => `<option value="${d.id}">${erpUI.escapeHtml(d.name)}</option>`).join('');
+            const gradeOpts = '<option value="">조건 없음</option>' + (data.grades || []).map(g => `<option value="${g.id}">${erpUI.escapeHtml(g.name)}</option>`).join('');
+            const titleOpts = '<option value="">조건 없음</option>' + (data.titles || []).map(t => `<option value="${t.id}">${erpUI.escapeHtml(t.name)}</option>`).join('');
+
+            document.getElementById('ruleRoleSelect').innerHTML = roleOpts;
+            document.getElementById('ruleDeptSelect').innerHTML = deptOpts;
+            document.getElementById('ruleGradeSelect').innerHTML = gradeOpts;
+            document.getElementById('ruleTitleSelect').innerHTML = titleOpts;
+
+            document.getElementById('editRuleRoleSelect').innerHTML = roleOpts;
+            document.getElementById('editRuleDeptSelect').innerHTML = deptOpts;
+            document.getElementById('editRuleGradeSelect').innerHTML = gradeOpts;
+            document.getElementById('editRuleTitleSelect').innerHTML = titleOpts;
+
+            cachedRules = data.rules || [];
+            if (cachedRules.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted py-4">등록된 규칙이 없습니다.</td></tr>';
+                return;
+            }
+            tbody.innerHTML = cachedRules.map(r => `
+            <tr>
+                <td>${r.id}</td>
+                <td class="fw-bold">${erpUI.escapeHtml(r.roleName)}</td>
+                <td>${erpUI.escapeHtml(r.departmentName || '-')}</td>
+                <td>${erpUI.escapeHtml(r.gradeName || '-')}</td>
+                <td>${erpUI.escapeHtml(r.titleName || '-')}</td>
+                <td>
+                    <button class="btn btn-outline-dark btn-sm rounded-0 py-0" onclick="openEditRule(${r.id})">수정</button>
+                    <button class="btn btn-outline-danger btn-sm rounded-0 py-0" onclick="deleteRule(${r.id})">삭제</button>
+                </td>
+            </tr>
+        `).join('');
+        } catch (err) {
+            alert(err.message);
+        }
+    }
+
+    function openEditRule(id) {
+        const r = cachedRules.find(item => item.id === id);
+        if (!r) return;
+        document.getElementById('edit-rule-id').value = r.id;
+        document.getElementById('editRuleRoleSelect').value = String(r.roleId || '');
+        document.getElementById('editRuleDeptSelect').value = String(r.departmentId || '');
+        document.getElementById('editRuleGradeSelect').value = String(r.gradeId || '');
+        document.getElementById('editRuleTitleSelect').value = String(r.titleId || '');
+        new bootstrap.Modal(document.getElementById('editRuleModal')).show();
+    }
+
+    async function updateRule() {
+        const id = document.getElementById('edit-rule-id').value;
+        const deptVal = document.getElementById('editRuleDeptSelect').value;
+        const gradeVal = document.getElementById('editRuleGradeSelect').value;
+        const titleVal = document.getElementById('editRuleTitleSelect').value;
+
+        const payload = {
+            roleId: Number(document.getElementById('editRuleRoleSelect').value),
+            departmentId: deptVal ? Number(deptVal) : null,
+            gradeId: gradeVal ? Number(gradeVal) : null,
+            titleId: titleVal ? Number(titleVal) : null
+        };
+        if (!payload.departmentId && !payload.gradeId && !payload.titleId) {
+            alert('부서, 직급, 직책 조건 중 하나 이상을 선택해야 합니다.');
+            return;
+        }
+        try {
+            await api.put(`/api/permissions/rules/${id}`, payload);
+            bootstrap.Modal.getInstance(document.getElementById('editRuleModal')).hide();
+            loadRules();
+        } catch (err) {
+            alert(err.message);
+        }
+    }
+
+    async function deleteRule(id) {
+        if (!confirm('규칙을 삭제하시겠습니까?')) return;
+        try {
+            await api.delete(`/api/permissions/rules/${id}`);
+            loadRules();
+        } catch (err) {
+            alert(err.message);
+        }
+    }
+</script>

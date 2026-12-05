@@ -1,0 +1,54 @@
+{{> layout/header}}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h5 class="fw-bold mb-0">세금계산서 상세</h5>
+    <div class="d-flex gap-2">
+        <button type="button" id="btnTaxRefresh" class="btn btn-erp btn-sm">외부 발행 결과 재확인</button>
+        <a href="/tax-invoice/list" class="btn btn-outline-secondary btn-sm">목록</a>
+    </div>
+</div>
+
+<div class="erp-card p-4" style="max-width: 680px;">
+    <table class="table table-bordered mb-0">
+        <tr><th class="bg-light" style="width: 150px;">문서키</th><td id="tdKey">-</td></tr>
+        <tr><th class="bg-light">공급가액 / 세액</th><td id="tdAmounts">-</td></tr>
+        <tr><th class="bg-light">합계금액</th><td id="tdTotal" class="fw-bold">-</td></tr>
+        <tr><th class="bg-light">처리 결과</th><td id="tdStatus">-</td></tr>
+        <tr><th class="bg-light">외부 문서 식별값</th><td id="tdExtId">-</td></tr>
+        <tr><th class="bg-light">발행 시각</th><td id="tdIssuedAt">-</td></tr>
+    </table>
+</div>
+
+{{> layout/footer}}
+
+<script>
+    const taxId = window.location.pathname.split('/').pop();
+    document.addEventListener('DOMContentLoaded', () => {
+        loadTaxDetail();
+        document.getElementById('btnTaxRefresh').addEventListener('click', async () => {
+            try {
+                await api.post(`/api/tax-invoice/${taxId}/refresh`);
+                alert('발행 상태를 갱신했습니다.');
+                loadTaxDetail();
+            } catch (err) {
+                alert(err.message);
+            }
+        });
+    });
+
+    async function loadTaxDetail() {
+        try {
+            const d = await api.get(`/api/tax-invoice/${taxId}`);
+            const total = (d.supplyAmount || 0) + (d.taxAmount || 0);
+            document.getElementById('tdKey').textContent = d.documentKey;
+            document.getElementById('tdAmounts').textContent =
+                    `공급가액 ${Number(d.supplyAmount).toLocaleString()}원 / 세액 ${Number(d.taxAmount).toLocaleString()}원`;
+            document.getElementById('tdTotal').textContent = `${Number(total).toLocaleString()}원`;
+            document.getElementById('tdStatus').innerHTML = erpUI.renderBadge(d.status);
+            document.getElementById('tdExtId').textContent = d.externalDocumentId || '-';
+            document.getElementById('tdIssuedAt').textContent = d.issuedAt || '미확인';
+        } catch (err) {
+            alert(err.message);
+        }
+    }
+</script>

@@ -1,0 +1,59 @@
+{{> layout/header}}
+
+<h5 class="fw-bold mb-3">내부 발주 등록</h5>
+
+<div class="erp-card p-4" style="max-width: 600px;">
+    <form id="purchaseForm" class="d-flex flex-column gap-3">
+        <div>
+            <label class="form-label fw-bold">발주 품목</label>
+            <select name="itemId" id="purItemSelect" class="form-select" required></select>
+        </div>
+        <div>
+            <label class="form-label fw-bold">거래처명 (최대 120자)</label>
+            <input type="text" name="supplierName" maxlength="120" class="form-control" required>
+        </div>
+        <div class="row g-2">
+            <div class="col">
+                <label class="form-label fw-bold">발주 수량</label>
+                <input type="number" name="orderedQty" min="1" class="form-control" required>
+            </div>
+            <div class="col">
+                <label class="form-label fw-bold">발주 단가 (원)</label>
+                <input type="number" name="orderedUnitPrice" min="0" class="form-control" required>
+            </div>
+        </div>
+        <div class="d-flex gap-2">
+            <button type="submit" class="btn btn-erp">발주 등록</button>
+            <a href="/purchase/list" class="btn btn-outline-secondary">취소</a>
+        </div>
+    </form>
+</div>
+
+{{> layout/footer}}
+
+<script>
+    document.addEventListener('DOMContentLoaded', async () => {
+        try {
+            const data = await api.get('/api/purchase/new');
+            const items = data.items || data || [];
+            document.getElementById('purItemSelect').innerHTML = items
+                    .map(i => `<option value="${i.id}">${erpUI.escapeHtml(i.name)} (기준단가: ${Number(i.unitPrice || 0).toLocaleString()}원)</option>`).join('');
+        } catch (err) {
+            alert(err.message);
+        }
+
+        document.getElementById('purchaseForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const payload = Object.fromEntries(new FormData(e.target).entries());
+            payload.itemId = Number(payload.itemId);
+            payload.orderedQty = Number(payload.orderedQty);
+            payload.orderedUnitPrice = Number(payload.orderedUnitPrice);
+            try {
+                await api.post('/api/purchase/new', payload);
+                window.location.href = '/purchase/list';
+            } catch (err) {
+                alert(err.message);
+            }
+        });
+    });
+</script>

@@ -1,0 +1,37 @@
+{{> layout/header}}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h5 class="fw-bold mb-0">휴가 신청 상세</h5>
+    <a href="/leave/list?box=mine" class="btn btn-outline-secondary btn-sm">목록으로</a>
+</div>
+
+<div class="erp-card p-4" style="max-width: 680px;">
+    <table class="table table-bordered mb-3">
+        <tr><th class="bg-light" style="width: 140px;">신청자</th><td id="ldEmp">-</td></tr>
+        <tr><th class="bg-light">휴가 유형</th><td id="ldType">-</td></tr>
+        <tr><th class="bg-light">기간</th><td id="ldPeriod">-</td></tr>
+        <tr><th class="bg-light">사유</th><td id="ldReason">-</td></tr>
+        <tr><th class="bg-light">상태</th><td id="ldStatus">-</td></tr>
+        <tr><th class="bg-light">결재자 / 시각</th><td id="ldApprover">-</td></tr>
+    </table>
+</div>
+
+{{> layout/footer}}
+
+<script>
+    const leaveId = window.location.pathname.split('/').pop();
+    document.addEventListener('DOMContentLoaded', async () => {
+        try {
+            const d = await api.get(`/api/leave/${leaveId}`);
+            document.getElementById('ldEmp').textContent = d.employeeName;
+            document.getElementById('ldType').textContent = d.leaveTypeName;
+            document.getElementById('ldPeriod').textContent = `${d.startDate} ~ ${d.endDate}`;
+            document.getElementById('ldReason').textContent = d.reason;
+            document.getElementById('ldStatus').innerHTML = erpUI.renderBadge(d.status);
+            document.getElementById('ldApprover').textContent = d.approverName
+                    ? `${d.approverName} (${d.approvedAt || ''})` : '결재 대기 중';
+        } catch (err) {
+            alert(err.message);
+        }
+    });
+</script>

@@ -1,0 +1,241 @@
+{{> layout/header}}
+
+<div class="d-flex justify-content-between align-items-center mb-3 border-bottom pb-2">
+    <h1 class="h5 fw-bold mb-0">구매 및 발주 관리</h1>
+    <div class="d-flex gap-2">
+        <button type="button" class="btn btn-outline-dark btn-sm rounded-0" onclick="downloadPurchaseExcel()">엑셀 다운로드</button>
+        <button class="btn btn-dark btn-sm rounded-0" data-req-perm="PURCHASE_MANAGE" onclick="openPurchaseModal()">+ 발주 요청</button>
+    </div>
+</div>
+
+<div class="card card-enterprise" style="min-height: 560px; display: flex; flex-direction: column; justify-content: space-between;">
+    <div>
+        <div class="card-header-enterprise px-3 py-2 d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <span>발주 및 입고 현황 (총 <strong id="pur-total-count">0</strong>건)</span>
+            <div class="d-flex align-items-center gap-2">
+                <input type="month" id="receivedMonthFilter" class="form-control form-control-sm rounded-0" style="width: 145px;" title="입고월 필터">
+                <button type="button" class="btn btn-outline-secondary btn-sm rounded-0" onclick="clearMonthFilter()">월 초기화</button>
+                <div class="btn-group btn-group-sm">
+                    <button type="button" class="btn btn-outline-secondary rounded-0 filter-btn active" onclick="setPurchaseFilter('ALL', this)">전체</button>
+                    <button type="button" class="btn btn-outline-secondary rounded-0 filter-btn" onclick="setPurchaseFilter('PENDING', this)">발주중</button>
+                    <button type="button" class="btn btn-outline-secondary rounded-0 filter-btn" onclick="setPurchaseFilter('COMPLETED', this)">입고완료</button>
+                </div>
+            </div>
+        </div>
+        <div class="p-3 pb-0">
+            <table class="table table-hover table-enterprise mb-0">
+                <thead>
+                <tr>
+                    <th>발주번호</th>
+                    <th>품목명</th>
+                    <th>수량</th>
+                    <th>발주/입고단가</th>
+                    <th>총 금액</th>
+                    <th>거래처</th>
+                    <th>발주일</th>
+                    <th>상태</th>
+                    <th>관리</th>
+                </tr>
+                </thead>
+                <tbody id="purchase-list"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <nav class="p-3 pt-2 mt-2 border-top" id="pur-pagination"></nav>
+</div>
+
+<!-- 발주 요청 모달 -->
+<div class="modal fade" id="purchaseModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content rounded-0">
+            <div class="modal-header">
+                <h5 class="modal-title fs-6 fw-bold">발주 요청서</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="mb-2">
+                    <label class="form-label" style="font-size:12px;">품목 <span class="text-danger">*</span></label>
+                    <select class="form-select form-select-sm rounded-0" id="pur-item" onchange="syncUnitPrice()"></select>
+                </div>
+                <div class="row g-2 mb-2">
+                    <div class="col-6">
+                        <label class="form-label" style="font-size:12px;">발주 수량 <span class="text-danger">*</span></label>
+                        <input type="number" class="form-control form-control-sm rounded-0" id="pur-qty" value="10" min="1">
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label" style="font-size:12px;">발주 단가 (원)</label>
+                        <input type="number" class="form-control form-control-sm rounded-0" id="pur-unit-price" min="0">
+                    </div>
+                </div>
+                <div class="mb-2">
+                    <label class="form-label" style="font-size:12px;">거래처 <span class="text-danger">*</span></label>
+                    <input type="text" class="form-control form-control-sm rounded-0" id="pur-supplier" placeholder="예: (주)한국오피스">
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-dark btn-sm rounded-0" onclick="submitPurchase()">요청하기</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 입고 완료 확정 모달 -->
+<div class="modal fade" id="receiveModal" tabindex="-1">
+    <div class="modal-dialog modal-sm">
+        <div class="modal-content rounded-0">
+            <div class="modal-header">
+                <h5 class="modal-title fs-6 fw-bold">전량 입고 확인</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="rec-id">
+                <div class="mb-2" style="font-size:12px;" id="rec-summary"></div>
+                <div class="mb-2">
+                    <label class="form-label" style="font-size:12px;">실제 입고 단가 (원)</label>
+                    <input type="number" class="form-control form-control-sm rounded-0" id="rec-unit-price" min="0">
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-dark btn-sm rounded-0 w-100" onclick="confirmReceive()">입고 완료 및 재고 반영</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+{{> layout/footer}}
+
+<script>
+    let currentPage = 0;
+    let currentStatusFilter = 'ALL';
+    let cachedPurchases = [];
+
+    function setPurchaseFilter(status, btn) {
+        currentStatusFilter = status;
+        document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        loadPurchases(0);
+    }
+
+    function clearMonthFilter() {
+        document.getElementById('receivedMonthFilter').value = '';
+        loadPurchases(0);
+    }
+
+    async function loadPurchases(page = 0) {
+        currentPage = page;
+        const receivedMonth = document.getElementById('receivedMonthFilter').value;
+
+        const [itemsRes, res] = await Promise.all([
+            api.get('/api/items'),
+            api.get('/api/purchase/list', {
+                page,
+                size: 10,
+                status: currentStatusFilter === 'ALL' ? '' : currentStatusFilter,
+                receivedMonth
+            })
+        ]);
+
+        const items = Array.isArray(itemsRes) ? itemsRes : [];
+        document.getElementById('pur-item').innerHTML = items
+                .map(i => `<option value="${i.id}" data-price="${i.unitPrice || 0}">${erpUI.escapeHtml(i.name)} (현재고: ${i.stockQty})</option>`).join('');
+        syncUnitPrice();
+
+        cachedPurchases = res?.content || [];
+        document.getElementById('pur-total-count').innerText = res?.totalElements ?? cachedPurchases.length;
+
+        const tbody = document.getElementById('purchase-list');
+        tbody.innerHTML = cachedPurchases.length === 0
+                ? '<tr><td colspan="9" class="text-center text-muted py-4">해당 조건의 발주 내역이 없습니다.</td></tr>'
+                : cachedPurchases.map(p => {
+                    const unitPrice = p.receivedUnitPrice ?? p.orderedUnitPrice ?? 0;
+                    const totalPrice = unitPrice * p.orderedQty;
+                    const badge = p.status === 'COMPLETED' ? 'badge-approved' : 'badge-pending';
+                    const receiveBtn = p.status === 'PENDING'
+                            ? `<button class="btn btn-sm btn-dark rounded-0 py-0" style="font-size:11px;" data-req-perm="PURCHASE_MANAGE" onclick="openReceiveModal(${p.id})">입고완료</button>`
+                            : '';
+                    return `<tr>
+                <td><a href="/purchase/${p.id}" class="text-dark fw-bold text-decoration-none">ORD-${p.id}</a></td>
+                <td class="fw-bold">${erpUI.escapeHtml(p.itemName)}</td>
+                <td>${p.orderedQty}개</td>
+                <td>${Number(unitPrice).toLocaleString()}원</td>
+                <td class="fw-bold">${Number(totalPrice).toLocaleString()}원</td>
+                <td>${erpUI.escapeHtml(p.supplierName || '-')}</td>
+                <td>${erpUI.escapeHtml(p.createdAt || '-')}</td>
+                <td><span class="badge ${badge} rounded-0">${p.status === 'COMPLETED' ? '입고완료' : '발주중'}</span></td>
+                <td>
+                    <a href="/purchase/${p.id}" class="btn btn-sm btn-outline-secondary rounded-0 py-0" style="font-size:11px;">상세</a>
+                    ${receiveBtn}
+                </td>
+            </tr>`;
+                }).join('');
+
+        erpUI.renderPagination('pur-pagination', currentPage, res?.totalPages ?? 1, loadPurchases);
+    }
+
+    function syncUnitPrice() {
+        const select = document.getElementById('pur-item');
+        if (select && select.selectedIndex >= 0) {
+            document.getElementById('pur-unit-price').value = select.options[select.selectedIndex].dataset.price || 0;
+        }
+    }
+
+    function openPurchaseModal() {
+        new bootstrap.Modal(document.getElementById('purchaseModal')).show();
+    }
+
+    async function submitPurchase() {
+        const payload = {
+            itemId: parseInt(document.getElementById('pur-item').value, 10),
+            orderedQty: parseInt(document.getElementById('pur-qty').value, 10),
+            orderedUnitPrice: parseInt(document.getElementById('pur-unit-price').value, 10) || 0,
+            supplierName: document.getElementById('pur-supplier').value.trim()
+        };
+        if (!payload.itemId || !payload.orderedQty || payload.orderedQty <= 0 || !payload.supplierName) {
+            alert('품목, 수량, 거래처를 모두 입력하세요.');
+            return;
+        }
+        try {
+            await api.post('/api/purchase/new', payload);
+            alert('발주 요청이 등록되었습니다.');
+            bootstrap.Modal.getInstance(document.getElementById('purchaseModal')).hide();
+            loadPurchases(0);
+        } catch (err) {
+            alert(err.message);
+        }
+    }
+
+    function openReceiveModal(id) {
+        const p = cachedPurchases.find(x => x.id === id);
+        if (!p) return;
+        document.getElementById('rec-id').value = p.id;
+        document.getElementById('rec-summary').innerText = `품목: ${p.itemName} (${p.orderedQty}개)`;
+        document.getElementById('rec-unit-price').value = p.orderedUnitPrice || 0;
+        new bootstrap.Modal(document.getElementById('receiveModal')).show();
+    }
+
+    async function confirmReceive() {
+        const id = document.getElementById('rec-id').value;
+        const receivedUnitPrice = parseInt(document.getElementById('rec-unit-price').value, 10) || 0;
+        try {
+            await api.patch(`/api/purchase/${id}/complete`, { receivedUnitPrice });
+            alert('전량 입고 완료 처리되었습니다. (재고가 증가했습니다.)');
+            bootstrap.Modal.getInstance(document.getElementById('receiveModal')).hide();
+            loadPurchases(currentPage);
+        } catch (err) {
+            alert(err.message);
+        }
+    }
+
+    function downloadPurchaseExcel() {
+        api.downloadExcel('/api/purchase/excel', {
+            status: currentStatusFilter === 'ALL' ? '' : currentStatusFilter,
+            receivedMonth: document.getElementById('receivedMonthFilter').value
+        });
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+        document.getElementById('receivedMonthFilter').addEventListener('change', () => loadPurchases(0));
+        loadPurchases(0);
+    });
+</script>

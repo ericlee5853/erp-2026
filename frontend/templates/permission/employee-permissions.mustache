@@ -1,0 +1,131 @@
+{{> layout/header}}
+
+<div class="d-flex justify-content-between align-items-center mb-3 border-bottom pb-2">
+    <h1 class="h5 fw-bold mb-0">사원별 유효 권한 관리</h1>
+    <div class="d-flex gap-2">
+        <button type="button" id="btnEmpPermExcel" class="btn btn-outline-dark btn-sm rounded-0">엑셀 다운로드</button>
+        <a href="/employees" class="btn btn-outline-secondary btn-sm rounded-0">사원 목록</a>
+    </div>
+</div>
+
+<!-- 대상 사원 정보 -->
+<div class="card card-enterprise p-3 mb-3">
+    <div class="row g-2" style="font-size: 13px;">
+        <div class="col-md-3"><strong>사번:</strong> <span id="targetEmpNo">-</span></div>
+        <div class="col-md-3"><strong>이름:</strong> <span id="targetEmpName">-</span></div>
+        <div class="col-md-3"><strong>소속:</strong> <span id="targetEmpOrg">-</span></div>
+        <div class="col-md-3"><strong>기본 역할:</strong> <span class="badge bg-dark rounded-0" id="targetEmpRole">-</span></div>
+    </div>
+</div>
+
+<!-- 수동 권한 부여 폼 -->
+<div class="card card-enterprise p-3 mb-3">
+    <form id="grantForm" class="row g-2 align-items-end">
+        <div class="col-md-5">
+            <label class="form-label small fw-bold">부여할 권한</label>
+            <select id="grantPermissionId" class="form-select form-select-sm rounded-0" required></select>
+        </div>
+        <div class="col-md-4">
+            <label class="form-label small fw-bold">허용 범위 (Scope)</label>
+            <select id="grantScopeCode" class="form-select form-select-sm rounded-0">
+                <option value="ALL">전체 (ALL)</option>
+                <option value="DEPARTMENT">소속 부서 (DEPARTMENT)</option>
+                <option value="TEAM">소속 팀 (TEAM)</option>
+                <option value="SELF">본인 한정 (SELF)</option>
+            </select>
+        </div>
+        <div class="col-md-3">
+            <button type="submit" class="btn btn-dark btn-sm rounded-0 w-100">+ 수동 권한 부여</button>
+        </div>
+    </form>
+</div>
+
+<!-- 유효 권한 목록 -->
+<div class="card card-enterprise p-3">
+    <table class="table table-hover table-enterprise mb-0">
+        <thead>
+        <tr>
+            <th>권한 코드</th>
+            <th>권한명</th>
+            <th>허용 범위</th>
+            <th>부여 출처</th>
+            <th>관리</th>
+        </tr>
+        </thead>
+        <tbody id="grantTableBody"></tbody>
+    </table>
+</div>
+
+{{> layout/footer}}
+
+<script>
+    const targetEmpId = window.location.pathname.split('/').pop();
+
+    async function loadEmployeePermissions() {
+        try {
+            const data = await api.get(`/api/permissions/employees/${targetEmpId}`);
+            const emp = data.employee || {};
+            document.getElementById('targetEmpNo').textContent = emp.employeeNumber || '-';
+            document.getElementById('targetEmpName').textContent = emp.employeeName || '-';
+            document.getElementById('targetEmpOrg').textContent = `${emp.departmentName || '-'} / ${emp.teamName || '-'}`;
+            document.getElementById('targetEmpRole').textContent = emp.role || 'USER';
+
+            const perms = data.allPermissions || [];
+            document.getElementById('grantPermissionId').innerHTML = perms
+                    .map(p => `<option value="${p.id}">${erpUI.escapeHtml(p.name)} (${erpUI.escapeHtml(p.code)})</option>`)
+                    .join('');
+
+            const grants = data.grants || data.effectivePermissions || [];
+            const tbody = document.getElementById('grantTableBody');
+            tbody.innerHTML = grants.length === 0
+                    ? '<tr><td colspan="5" class="text-center text-muted py-4">부여된 권한이 없습니다.</td></tr>'
+                    : grants.map(g => {
+                        const gId = g.grantId || g.id;
+                        const actionBtn = (g.isManual || gId)
+                                ? `<button type="button" class="btn btn-outline-danger btn-sm rounded-0 py-0" style="font-size:11px;" onclick="revokeGrant(${gId})">회수</button>`
+                                : '<span class="text-muted" style="font-size:11px;">역할 상속</span>';
+                        return `<tr>
+                    <td class="fw-bold">${erpUI.escapeHtml(g.permissionCode)}</td>
+                    <td>${erpUI.escapeHtml(g.permissionName || '-')}</td>
+                    <td><span class="badge bg-secondary rounded-0">${erpUI.escapeHtml(g.scopeCode || 'ALL')}</span></td>
+                    <td>${erpUI.escapeHtml(g.sourceDescription || '-')}</td>
+                    <td>${actionBtn}</td>
+                </tr>`;
+                    }).join('');
+        } catch (err) {
+            alert(err.message);
+        }
+    }
+
+    async function revokeGrant(grantId) {
+        if (!confirm('해당 수동 권한을 회수하시겠습니까?')) return;
+        try {
+            await api.delete(`/api/permissions/employees/${targetEmpId}/grants/${grantId}`);
+            loadEmployeePermissions();
+        } catch (err) {
+            alert(err.message);
+        }
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+        document.getElementById('btnEmpPermExcel').addEventListener('click', () => {
+            api.downloadExcel(`/api/permissions/employees/${targetEmpId}/excel`);
+        });
+
+        document.getElementById('grantForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const payload = {
+                permissionId: Number(document.getElementById('grantPermissionId').value),
+                scopeCode: document.getElementById('grantScopeCode').value
+            };
+            try {
+                await api.post(`/api/permissions/employees/${targetEmpId}/grants`, payload);
+                loadEmployeePermissions();
+            } catch (err) {
+                alert(err.message);
+            }
+        });
+
+        loadEmployeePermissions();
+    });
+</script>

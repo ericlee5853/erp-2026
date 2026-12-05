@@ -1,0 +1,101 @@
+{{> layout/header}}
+
+<div class="d-flex justify-content-between align-items-center mb-3 border-bottom pb-2">
+    <h1 class="h5 fw-bold mb-0">조직도 및 사원 검색</h1>
+    <button type="button" class="btn btn-outline-dark btn-sm rounded-0" onclick="downloadEmpExcel()">엑셀 다운로드</button>
+</div>
+
+<div class="card card-enterprise p-2 mb-3">
+    <form class="row g-2 align-items-center justify-content-between" id="empSearchForm">
+        <div class="col-auto d-flex gap-2">
+            <select class="form-select form-select-sm rounded-0" id="searchType" style="width: 110px;">
+                <option value="name">이름</option>
+                <option value="dept">부서명</option>
+                <option value="team">팀명</option>
+                <option value="empNo">사번</option>
+            </select>
+            <input type="text" class="form-control form-control-sm rounded-0" id="searchKeyword" placeholder="검색어 입력" style="width: 220px;">
+            <button type="submit" class="btn btn-dark btn-sm rounded-0">검색</button>
+            <button type="button" class="btn btn-outline-secondary btn-sm rounded-0" id="btnResetEmp">전체</button>
+        </div>
+        <div class="col-auto pe-2">
+            <span class="text-muted" style="font-size: 12px;">검색 인원 <strong class="text-dark" id="emp-total-count">0</strong>명</span>
+        </div>
+    </form>
+</div>
+
+<div class="card card-enterprise p-3" style="min-height: 520px; display: flex; flex-direction: column; justify-content: space-between;">
+    <div>
+        <table class="table table-hover table-enterprise mb-0">
+            <thead>
+            <tr>
+                <th>사번</th>
+                <th>이름</th>
+                <th>소속부서</th>
+                <th>소속팀</th>
+                <th>직급</th>
+                <th>직책</th>
+                <th>연락처</th>
+                <th>상태</th>
+                <th>관리</th>
+            </tr>
+            </thead>
+            <tbody id="employee-list"></tbody>
+        </table>
+    </div>
+    <nav class="pt-3 mt-2 border-top" id="emp-pagination"></nav>
+</div>
+
+{{> layout/footer}}
+
+<script>
+    let currentPage = 0;
+
+    async function loadEmployees(page = 0) {
+        currentPage = page;
+        const type = document.getElementById('searchType').value;
+        const keyword = document.getElementById('searchKeyword').value.trim();
+
+        const res = await api.get('/api/employees', { page, size: 10, type, keyword });
+        const list = res?.content || [];
+        document.getElementById('emp-total-count').innerText = res?.totalElements ?? list.length;
+
+        const tbody = document.getElementById('employee-list');
+        tbody.innerHTML = list.length === 0
+                ? '<tr><td colspan="9" class="text-center text-muted py-4">검색 결과가 없습니다.</td></tr>'
+                : list.map(emp => {
+                    const activeBadge = emp.active !== false
+                            ? '<span class="badge bg-success rounded-0">재직</span>'
+                            : '<span class="badge bg-secondary rounded-0">비활성</span>';
+                    return `<tr>
+                <td>${erpUI.escapeHtml(emp.employeeNumber)}</td>
+                <td><a href="/employees/${emp.id}" class="fw-bold text-dark text-decoration-none">${erpUI.escapeHtml(emp.employeeName)}</a></td>
+                <td>${erpUI.escapeHtml(emp.departmentName || '-')}</td>
+                <td>${erpUI.escapeHtml(emp.teamName || '-')}</td>
+                <td>${erpUI.escapeHtml(emp.gradeName || '-')}</td>
+                <td>${erpUI.escapeHtml(emp.titleName || '-')}</td>
+                <td>${erpUI.escapeHtml(emp.phone || '-')}</td>
+                <td>${activeBadge}</td>
+                <td>
+                    <a href="/employees/${emp.id}" class="btn btn-outline-dark btn-sm rounded-0 py-0" style="font-size:11px;">상세</a>
+                    <a href="/permissions/employees/${emp.id}" class="btn btn-outline-secondary btn-sm rounded-0 py-0" data-req-perm="PERMISSION_MANAGE" style="font-size:11px;">권한</a>
+                </td>
+            </tr>`;
+                }).join('');
+
+        erpUI.renderPagination('emp-pagination', currentPage, res?.totalPages ?? 1, loadEmployees);
+    }
+
+    function downloadEmpExcel() {
+        api.downloadExcel('/api/employees/excel', {
+            type: document.getElementById('searchType').value,
+            keyword: document.getElementById('searchKeyword').value.trim()
+        });
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+        document.getElementById('empSearchForm').addEventListener('submit', (e) => { e.preventDefault(); loadEmployees(0); });
+        document.getElementById('btnResetEmp').addEventListener('click', () => { document.getElementById('searchKeyword').value = ''; loadEmployees(0); });
+        loadEmployees(0);
+    });
+</script>

@@ -1,0 +1,168 @@
+{{> layout/header}}
+
+<div class="d-flex justify-content-between align-items-center mb-3 border-bottom pb-2">
+    <h1 class="h5 fw-bold mb-0">휴가 / 연차 관리</h1>
+    <div class="d-flex gap-2">
+        <button type="button" class="btn btn-outline-dark btn-sm rounded-0" onclick="downloadLeaveExcel()">엑셀 다운로드</button>
+        <a href="/leave/new" class="btn btn-dark btn-sm rounded-0">+ 휴가 신청</a>
+    </div>
+</div>
+
+<!-- 연차 요약 카드 -->
+<div class="row g-2 mb-3">
+    <div class="col"><div class="card card-enterprise p-2"><small class="text-muted">총 부여</small><div class="fw-bold fs-5" id="sumGranted">0일</div></div></div>
+    <div class="col"><div class="card card-enterprise p-2"><small class="text-muted">사용 완료</small><div class="fw-bold fs-5" id="sumUsed">0일</div></div></div>
+    <div class="col"><div class="card card-enterprise p-2"><small class="text-muted">잔여 일수</small><div class="fw-bold fs-5 text-primary" id="sumRemaining">0일</div></div></div>
+    <div class="col"><div class="card card-enterprise p-2"><small class="text-muted">승인 대기(예약)</small><div class="fw-bold fs-5 text-warning" id="sumPending">0일</div></div></div>
+    <div class="col"><div class="card card-enterprise p-2"><small class="text-muted">신청 가능 일수</small><div class="fw-bold fs-5 text-success" id="sumAvailable">0일</div></div></div>
+</div>
+
+<!-- 부여기간별 연차 내역 -->
+<div class="card card-enterprise mb-3">
+    <div class="card-header-enterprise px-3 py-2">부여기간별 연차 내역</div>
+    <div class="p-2">
+        <table class="table table-sm table-enterprise mb-0">
+            <thead>
+            <tr>
+                <th>부여 기준일</th>
+                <th>사용 만료일</th>
+                <th>부여 일수</th>
+                <th>사용 일수</th>
+                <th>잔여 일수</th>
+            </tr>
+            </thead>
+            <tbody id="allowanceTbody"></tbody>
+        </table>
+    </div>
+</div>
+
+<!-- 내 신청함 / 결재함 탭 & 목록 -->
+<div class="card card-enterprise" style="min-height: 400px; display: flex; flex-direction: column; justify-content: space-between;">
+    <div>
+        <div class="card-header-enterprise px-3 py-2 d-flex justify-content-between align-items-center">
+            <div class="btn-group btn-group-sm" id="leaveBoxTabs">
+                <button type="button" class="btn btn-outline-secondary rounded-0 filter-btn active" data-box="mine">내 신청함</button>
+                <button type="button" class="btn btn-outline-secondary rounded-0 filter-btn" data-box="approval" data-req-perm="LEAVE_APPROVE">결재함</button>
+            </div>
+            <select id="statusFilter" class="form-select form-select-sm rounded-0 w-auto">
+                <option value="">전체 상태</option>
+                <option value="PENDING">대기</option>
+                <option value="APPROVED">승인</option>
+                <option value="REJECTED">반려</option>
+            </select>
+        </div>
+        <div class="p-3 pb-0">
+            <table class="table table-hover table-enterprise mb-0">
+                <thead>
+                <tr>
+                    <th>신청자</th>
+                    <th>종류</th>
+                    <th>기간</th>
+                    <th>일수</th>
+                    <th>사유</th>
+                    <th>상태</th>
+                    <th>결재자 / 처리</th>
+                </tr>
+                </thead>
+                <tbody id="leaveListTbody"></tbody>
+            </table>
+        </div>
+    </div>
+    <nav class="p-3 pt-2 mt-2 border-top" id="leave-pagination"></nav>
+</div>
+
+{{> layout/footer}}
+
+<script>
+    let currentBox = 'mine';
+    let currentPage = 0;
+
+    async function loadLeaveData(page = 0) {
+        currentPage = page;
+        const status = document.getElementById('statusFilter').value;
+
+        try {
+            const [summary, res] = await Promise.all([
+                api.get('/api/leave/summary'),
+                api.get('/api/leave/list', { box: currentBox, status, page, size: 10 })
+            ]);
+
+            document.getElementById('sumGranted').textContent = `${summary.grantedDays ?? 0}일`;
+            document.getElementById('sumUsed').textContent = `${summary.usedDays ?? 0}일`;
+            document.getElementById('sumRemaining').textContent = `${summary.remainingDays ?? 0}일`;
+            document.getElementById('sumPending').textContent = `${summary.pendingDays ?? 0}일`;
+            document.getElementById('sumAvailable').textContent = `${summary.availableDays ?? 0}일`;
+
+            const allowances = summary.allowances || [];
+            document.getElementById('allowanceTbody').innerHTML = allowances.length === 0
+                    ? '<tr><td colspan="5" class="text-center text-muted py-2">부여된 연차 내역이 없습니다.</td></tr>'
+                    : allowances.map(a => `
+                <tr>
+                    <td>${erpUI.escapeHtml(a.grantDate)}</td>
+                    <td>${erpUI.escapeHtml(a.expireDate)}</td>
+                    <td>${a.grantedDays}일</td>
+                    <td>${a.usedDays}일</td>
+                    <td class="fw-bold">${a.remainingDays}일</td>
+                </tr>
+            `).join('');
+
+            const list = res?.content || (Array.isArray(res) ? res : []);
+            document.getElementById('leaveListTbody').innerHTML = list.length === 0
+                    ? '<tr><td colspan="7" class="text-center text-muted py-4">조회된 휴가 내역이 없습니다.</td></tr>'
+                    : list.map(item => `
+                <tr>
+                    <td>${erpUI.escapeHtml(item.employeeName)} (${erpUI.escapeHtml(item.departmentName || '-')})</td>
+                    <td><a href="/leave/${item.id}" class="text-dark fw-bold text-decoration-none">${erpUI.escapeHtml(item.leaveTypeName)}</a></td>
+                    <td>${erpUI.escapeHtml(item.startDate)} ~ ${erpUI.escapeHtml(item.endDate)}</td>
+                    <td>${item.days}일</td>
+                    <td>${erpUI.escapeHtml(item.reason || '-')}</td>
+                    <td>${erpUI.renderBadge(item.status)}</td>
+                    <td>
+                        ${currentBox === 'approval' && item.status === 'PENDING' ? `
+                            <button class="btn btn-sm btn-dark rounded-0 py-0" style="font-size:11px;" onclick="decideLeave(${item.id}, 'APPROVED')">승인</button>
+                            <button class="btn btn-sm btn-outline-dark rounded-0 py-0" style="font-size:11px;" onclick="decideLeave(${item.id}, 'REJECTED')">반려</button>
+                        ` : erpUI.escapeHtml(item.approverName || item.rejectReason || '-')}
+                    </td>
+                </tr>
+            `).join('');
+
+            erpUI.renderPagination('leave-pagination', currentPage, res?.totalPages ?? 1, loadLeaveData);
+        } catch (err) {
+            alert(err.message);
+        }
+    }
+
+    async function decideLeave(id, decision) {
+        let rejectReason = null;
+        if (decision === 'REJECTED') {
+            rejectReason = prompt('반려 사유를 입력하세요:');
+            if (!rejectReason) return;
+        }
+        try {
+            await api.patch(`/api/leave/${id}/status`, { decision, rejectReason });
+            loadLeaveData(currentPage);
+        } catch (err) {
+            alert(err.message);
+        }
+    }
+
+    function downloadLeaveExcel() {
+        api.downloadExcel('/api/leave/excel', {
+            box: currentBox,
+            status: document.getElementById('statusFilter').value
+        });
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+        document.querySelectorAll('#leaveBoxTabs button').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('#leaveBoxTabs button').forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                currentBox = btn.dataset.box;
+                loadLeaveData(0);
+            });
+        });
+        document.getElementById('statusFilter').addEventListener('change', () => loadLeaveData(0));
+        loadLeaveData(0);
+    });
+</script>

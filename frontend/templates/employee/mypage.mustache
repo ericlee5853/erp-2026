@@ -1,0 +1,95 @@
+{{> layout/header}}
+
+<div class="d-flex justify-content-between align-items-center mb-3 border-bottom pb-2">
+    <h1 class="h5 fw-bold mb-0">마이페이지 (내 정보 및 비밀번호 관리)</h1>
+</div>
+
+<div class="card card-enterprise p-4" style="max-width: 640px;">
+    <form id="mypageForm">
+        <div class="row g-2 mb-3">
+            <div class="col-6">
+                <label class="form-label text-muted" style="font-size: 12px;">사번</label>
+                <input type="text" id="empNo" class="form-control form-control-sm rounded-0 bg-light" readonly>
+            </div>
+            <div class="col-6">
+                <label class="form-label text-muted" style="font-size: 12px;">이름</label>
+                <input type="text" id="empName" class="form-control form-control-sm rounded-0 bg-light" readonly>
+            </div>
+        </div>
+        <div class="row g-2 mb-3">
+            <div class="col-4">
+                <label class="form-label text-muted" style="font-size: 12px;">소속부서</label>
+                <input type="text" id="empDept" class="form-control form-control-sm rounded-0 bg-light" readonly>
+            </div>
+            <div class="col-4">
+                <label class="form-label text-muted" style="font-size: 12px;">소속팀</label>
+                <input type="text" id="empTeam" class="form-control form-control-sm rounded-0 bg-light" readonly>
+            </div>
+            <div class="col-4">
+                <label class="form-label text-muted" style="font-size: 12px;">직급 / 직책</label>
+                <input type="text" id="empGradeTitle" class="form-control form-control-sm rounded-0 bg-light" readonly>
+            </div>
+        </div>
+        <div class="mb-3">
+            <label class="form-label fw-bold" style="font-size: 12px;">연락처 <span class="text-danger">*</span></label>
+            <input type="text" id="phone" class="form-control form-control-sm rounded-0" placeholder="010-0000-0000" required>
+        </div>
+
+        <hr class="my-3">
+        <div class="fw-bold mb-2" style="font-size: 13px;">비밀번호 변경 (변경 시에만 입력)</div>
+        <div class="mb-2">
+            <label class="form-label" style="font-size: 12px;">현재 비밀번호</label>
+            <input type="password" id="currentPassword" class="form-control form-control-sm rounded-0" placeholder="현재 비밀번호 입력">
+        </div>
+        <div class="mb-3">
+            <label class="form-label" style="font-size: 12px;">새 비밀번호</label>
+            <input type="password" id="newPassword" class="form-control form-control-sm rounded-0" placeholder="새 비밀번호 입력">
+        </div>
+
+        <div class="d-flex justify-content-end">
+            <button type="submit" class="btn btn-dark btn-sm rounded-0">정보 저장</button>
+        </div>
+    </form>
+</div>
+
+{{> layout/footer}}
+
+<script>
+    document.addEventListener('DOMContentLoaded', async () => {
+        try {
+            const me = await api.get('/api/mypage');
+            document.getElementById('empNo').value = me.employeeNumber || '-';
+            document.getElementById('empName').value = me.employeeName || '-';
+            document.getElementById('empDept').value = me.departmentName || '-';
+            document.getElementById('empTeam').value = me.teamName || '-';
+            document.getElementById('empGradeTitle').value = `${me.gradeName || '-'} / ${me.titleName || '-'}`;
+            document.getElementById('phone').value = me.phone || '';
+        } catch (err) {
+            alert(err.message);
+        }
+
+        document.getElementById('mypageForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const currentPassword = document.getElementById('currentPassword').value;
+            const newPassword = document.getElementById('newPassword').value;
+
+            if (newPassword && !currentPassword) {
+                alert('비밀번호를 변경하려면 현재 비밀번호를 입력해야 합니다.');
+                return;
+            }
+
+            try {
+                await api.put('/api/mypage', {
+                    phone: document.getElementById('phone').value.trim(),
+                    currentPassword: currentPassword || null,
+                    newPassword: newPassword || null
+                });
+                alert('내 정보가 수정되었습니다.');
+                document.getElementById('currentPassword').value = '';
+                document.getElementById('newPassword').value = '';
+            } catch (err) {
+                alert(err.message);
+            }
+        });
+    });
+</script>

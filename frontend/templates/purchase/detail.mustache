@@ -1,0 +1,37 @@
+{{> layout/header}}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h5 class="fw-bold mb-0">발주 상세 정보</h5>
+    <a href="/purchase/list" class="btn btn-outline-secondary btn-sm">목록으로</a>
+</div>
+
+<div class="erp-card p-4" style="max-width: 680px;">
+    <table class="table table-bordered mb-0">
+        <tr><th class="bg-light" style="width: 150px;">품목</th><td id="pdItem">-</td></tr>
+        <tr><th class="bg-light">거래처</th><td id="pdSupplier">-</td></tr>
+        <tr><th class="bg-light">발주 수량 / 단가</th><td id="pdOrder">-</td></tr>
+        <tr><th class="bg-light">진행 상태</th><td id="pdStatus">-</td></tr>
+        <tr><th class="bg-light">입고 정보</th><td id="pdReceipt">미입고</td></tr>
+    </table>
+</div>
+
+{{> layout/footer}}
+
+<script>
+    const purId = window.location.pathname.split('/').pop();
+    document.addEventListener('DOMContentLoaded', async () => {
+        try {
+            const d = await api.get(`/api/purchase/${purId}`);
+            document.getElementById('pdItem').textContent = d.itemName;
+            document.getElementById('pdSupplier').textContent = d.supplierName;
+            document.getElementById('pdOrder').textContent = `${d.orderedQty}개 / ${Number(d.orderedUnitPrice).toLocaleString()}원`;
+            document.getElementById('pdStatus').innerHTML = erpUI.renderBadge(d.status);
+            if (d.status === 'COMPLETED') {
+                document.getElementById('pdReceipt').textContent =
+                        `입고단가: ${Number(d.receivedUnitPrice).toLocaleString()}원 / 처리자: ${d.receiverName || '-'} (${d.receivedAt || ''})`;
+            }
+        } catch (err) {
+            alert(err.message);
+        }
+    });
+</script>

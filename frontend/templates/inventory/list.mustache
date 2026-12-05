@@ -1,0 +1,72 @@
+{{> layout/header}}
+
+<div class="d-flex justify-content-between align-items-center mb-3 border-bottom pb-2">
+    <h1 class="h5 fw-bold mb-0">품목 및 현재고 현황</h1>
+    <div class="d-flex align-items-center gap-3">
+        <div class="form-check mb-0">
+            <input class="form-check-input rounded-0" type="checkbox" id="chkLowStock">
+            <label class="form-check-label" for="chkLowStock" style="font-size: 12px;">재고 부족 품목만 보기</label>
+        </div>
+        <button type="button" id="btnItemExcel" class="btn btn-outline-dark btn-sm rounded-0">엑셀 다운로드</button>
+    </div>
+</div>
+
+<div class="card card-enterprise p-3">
+    <table class="table table-hover table-enterprise mb-0">
+        <thead>
+        <tr>
+            <th>품목코드</th>
+            <th>카테고리</th>
+            <th>품목명</th>
+            <th class="text-end">단가</th>
+            <th class="text-end">현재고</th>
+            <th class="text-end">재주문 기준</th>
+            <th class="text-center">재고 상태</th>
+        </tr>
+        </thead>
+        <tbody id="inventory-list"></tbody>
+    </table>
+</div>
+
+{{> layout/footer}}
+
+<script>
+    async function loadInventory() {
+        const lowStockOnly = document.getElementById('chkLowStock').checked;
+        try {
+            const items = await api.get('/api/items', { lowStock: lowStockOnly ? 'true' : '' });
+            const list = Array.isArray(items) ? items : [];
+            const tbody = document.getElementById('inventory-list');
+
+            tbody.innerHTML = list.length === 0
+                    ? '<tr><td colspan="7" class="text-center text-muted py-4">조회된 품목이 없습니다.</td></tr>'
+                    : list.map(i => {
+                        const isLow = i.stockQty <= (i.reorderLevel ?? 5);
+                        const statusBadge = isLow
+                                ? '<span class="badge bg-danger rounded-0">부족 (발주필요)</span>'
+                                : '<span class="badge bg-success rounded-0">정상</span>';
+                        return `<tr>
+                    <td>${erpUI.escapeHtml(i.code || '-')}</td>
+                    <td>${erpUI.escapeHtml(i.categoryName || '일반')}</td>
+                    <td class="fw-bold">${erpUI.escapeHtml(i.name)}</td>
+                    <td class="text-end">${Number(i.unitPrice || 0).toLocaleString()}원</td>
+                    <td class="text-end fw-bold ${isLow ? 'text-danger' : ''}">${i.stockQty}개</td>
+                    <td class="text-end">${i.reorderLevel ?? 5}개</td>
+                    <td class="text-center">${statusBadge}</td>
+                </tr>`;
+                    }).join('');
+        } catch (err) {
+            alert(err.message);
+        }
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+        document.getElementById('chkLowStock').addEventListener('change', loadInventory);
+        document.getElementById('btnItemExcel').addEventListener('click', () => {
+            api.downloadExcel('/api/items/excel', {
+                lowStock: document.getElementById('chkLowStock').checked ? 'true' : ''
+            });
+        });
+        loadInventory();
+    });
+</script>
