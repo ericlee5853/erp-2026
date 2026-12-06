@@ -1,0 +1,144 @@
+{{> layout/header}}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h5 class="fw-bold mb-0">테스트 세금계산서 발행</h5>
+    <a href="/tax-invoice/list" class="btn btn-outline-secondary btn-sm">발행 내역 목록</a>
+</div>
+
+<div class="erp-card p-4" style="max-width: 760px;">
+    <form id="taxIssueForm" class="d-flex flex-column gap-3">
+<div class="alert alert-info" data-connection></div><label>공급자 대표<input class="form-control" name="sellerCeoName" readonly></label> <label>거래처 대표<input class="form-control" name="buyerCeoName" readonly></label>
+        <!-- 문서키 & 작성일자 -->
+        <div class="row g-3">
+            <div class="col-md-6">
+                <label class="form-label fw-bold small">문서키 (자동 발급, 최대 24자)</label>
+                <input type="text" name="documentKey" id="documentKey" maxlength="24" class="form-control bg-light" readonly required>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label fw-bold small">작성일자</label>
+                <input type="date" name="writtenDate" id="writtenDate" class="form-control" required>
+            </div>
+        </div>
+
+        <hr class="my-1">
+
+        <!-- 공급자 정보 -->
+        <div class="row g-3">
+            <div class="col-md-6">
+                <label class="form-label fw-bold small">공급자 사업자등록번호</label>
+                <input type="text" name="sellerRegNo" class="form-control" placeholder="예: 123-45-67890" required>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label fw-bold small">공급자 상호</label>
+                <input type="text" name="sellerName" class="form-control" required>
+            </div>
+        </div>
+
+        <!-- 공급받는자 정보 -->
+        <div class="row g-3">
+            <div class="col-md-6">
+                <label class="form-label fw-bold small">공급받는자 사업자등록번호</label>
+                <input type="text" name="buyerRegNo" class="form-control" placeholder="예: 987-65-43210" required>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label fw-bold small">공급받는자 상호</label>
+                <input type="text" name="buyerName" class="form-control" required>
+            </div>
+        </div>
+
+        <hr class="my-1">
+
+        <!-- 품목 및 금액 -->
+        <div class="row g-3">
+            <div class="col-md-8">
+                <label class="form-label fw-bold small">품목명</label>
+                <input type="text" name="itemName" class="form-control" placeholder="예: 사무용 비품 일체" required>
+            </div>
+            <div class="col-md-4">
+                <label class="form-label fw-bold small">규격 / 비고 (선택)</label>
+                <input type="text" name="remark" class="form-control">
+            </div>
+        </div>
+
+        <div class="row g-3">
+            <div class="col-md-4">
+                <label class="form-label fw-bold small">공급가액 (원)</label>
+                <input type="number" name="supplyAmount" id="supplyAmount" min="0" class="form-control" required>
+            </div>
+            <div class="col-md-4">
+                <label class="form-label fw-bold small">세액 (원, 10% 자동계산 가능)</label>
+                <div class="input-group">
+                    <input type="number" name="taxAmount" id="taxAmount" min="0" class="form-control" required>
+                    <button type="button" id="btnCalcTax" class="btn btn-outline-secondary btn-sm">10%</button>
+                </div>
+            </div>
+            <div class="col-md-4">
+                <label class="form-label fw-bold small">합계금액 (원)</label>
+                <input type="text" id="totalAmount" class="form-control bg-light fw-bold" readonly value="0">
+            </div>
+        </div>
+
+        <div class="d-flex gap-2 mt-2">
+            <button type="submit" id="btnIssueSubmit" class="btn btn-erp">테스트 발행 요청</button>
+            <a href="/tax-invoice/list" class="btn btn-outline-secondary">취소</a>
+        </div>
+    </form>
+</div>
+
+{{> layout/footer}}
+
+<script>
+    document.addEventListener('DOMContentLoaded', async () => {
+        // 오늘 날짜 기본 세팅
+        document.getElementById('writtenDate').value = new Date().toISOString().slice(0, 10);
+
+        // 1. 서버에서 중복 방지용 documentKey 발급
+        try {
+            await prepareInvoice(document.getElementById('documentKey').form);
+        } catch (err) {
+            alert(err.message);
+        }
+
+        // 2. 공급가액/세액 합계 실시간 계산
+        const supplyInput = document.getElementById('supplyAmount');
+        const taxInput = document.getElementById('taxAmount');
+        const totalInput = document.getElementById('totalAmount');
+
+        const updateTotal = () => {
+            const s = Number(supplyInput.value || 0);
+            const t = Number(taxInput.value || 0);
+            totalInput.value = (s + t).toLocaleString();
+        };
+
+        supplyInput.addEventListener('input', updateTotal);
+        taxInput.addEventListener('input', updateTotal);
+
+        document.getElementById('btnCalcTax').addEventListener('click', () => {
+            const s = Number(supplyInput.value || 0);
+            taxInput.value = Math.floor(s * 0.1);
+            updateTotal();
+        });
+
+        // 3. 발행 요청 전송 (중복 클릭 방지 포함)
+        document.getElementById('taxIssueForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const btn = document.getElementById('btnIssueSubmit');
+            btn.disabled = true;
+            btn.textContent = '팝빌 테스트 API 발행 중...';
+
+            const payload = Object.fromEntries(new FormData(e.target).entries());
+            payload.supplyAmount = Number(payload.supplyAmount);
+            payload.taxAmount = Number(payload.taxAmount);
+
+            try {
+                const res = await api.post('/api/tax-invoice/issue', payload);
+                alert(res.resultMessage || res.status);
+                window.location.href = res && res.id ? `/tax-invoice/${res.id}` : '/tax-invoice/list';
+            } catch (err) {
+                alert(err.message);
+                btn.disabled = false;
+                btn.textContent = '테스트 발행 요청';
+            }
+        });
+    });
+</script>

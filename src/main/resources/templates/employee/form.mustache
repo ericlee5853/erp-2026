@@ -1,0 +1,277 @@
+{{> layout/header}}
+
+<div class="d-flex justify-content-between align-items-center mb-3 border-bottom pb-2">
+    <h1 class="h5 fw-bold mb-0">인사 관리 시스템 (사원 · 조직 · 급여)</h1>
+    <div>
+        <button class="btn btn-outline-dark btn-sm rounded-0" onclick="downloadExcel()">엑셀 다운로드</button>
+        <button class="btn btn-dark btn-sm rounded-0" data-req-perm="EMPLOYEE_CREATE" onclick="openAddModal()">+ 신규 사원 등록</button>
+    </div>
+</div>
+
+<div class="card card-enterprise p-2 mb-3">
+    <form class="row g-2 align-items-center justify-content-between" id="hrSearchForm">
+        <div class="col-auto d-flex gap-2">
+            <input type="text" class="form-control form-control-sm rounded-0" id="hr-keyword" placeholder="사번, 이름 또는 부서명 검색" style="width: 240px;">
+            <button type="submit" class="btn btn-dark btn-sm rounded-0">검색</button>
+            <button type="button" class="btn btn-outline-secondary btn-sm rounded-0" id="btnResetHR">전체</button>
+        </div>
+        <div class="col-auto pe-2">
+            <span class="text-muted" style="font-size: 12px;">총 <strong class="text-dark" id="hr-total-count">0</strong>명</span>
+        </div>
+    </form>
+</div>
+
+<div class="card card-enterprise p-3" style="min-height: 520px; display: flex; flex-direction: column; justify-content: space-between;">
+    <div>
+        <table class="table table-hover table-enterprise mb-0">
+            <thead>
+            <tr>
+                <th>사번</th>
+                <th>이름</th>
+                <th>부서 / 팀</th>
+                <th>직급 / 직책</th>
+                <th>연봉</th>
+                <th>시스템 권한</th>
+                <th>계정상태</th>
+                <th>관리</th>
+            </tr>
+            </thead>
+            <tbody id="emp-list"></tbody>
+        </table>
+    </div>
+    <nav class="pt-3 mt-2 border-top" id="hr-pagination"></nav>
+</div>
+
+<!-- 신규 사원 등록 모달 -->
+<div class="modal fade" id="addEmpModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content rounded-0">
+            <div class="modal-header">
+                <h5 class="modal-title fs-6 fw-bold">신규 사원 등록</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="row g-2 mb-2">
+                    <div class="col-6"><label class="form-label" style="font-size:12px;">사번 (8자리) <span class="text-danger">*</span></label><input type="text" class="form-control form-control-sm rounded-0" id="new-empno" maxlength="8" placeholder="예: 20260010"></div>
+                    <div class="col-6"><label class="form-label" style="font-size:12px;">이름 <span class="text-danger">*</span></label><input type="text" class="form-control form-control-sm rounded-0" id="new-name"></div>
+                </div>
+                <div class="row g-2 mb-2">
+                    <div class="col-6"><label class="form-label" style="font-size:12px;">소속부서 <span class="text-danger">*</span></label><select class="form-select form-select-sm rounded-0" id="new-dept" onchange="filterTeamSelect('new-dept', 'new-team')"></select></div>
+                    <div class="col-6"><label class="form-label" style="font-size:12px;">소속팀</label><select class="form-select form-select-sm rounded-0" id="new-team"></select></div>
+                </div>
+                <div class="row g-2 mb-2">
+                    <div class="col-6"><label class="form-label" style="font-size:12px;">직급 <span class="text-danger">*</span></label><select class="form-select form-select-sm rounded-0" id="new-grade"></select></div>
+                    <div class="col-6"><label class="form-label" style="font-size:12px;">직책 <span class="text-danger">*</span></label><select class="form-select form-select-sm rounded-0" id="new-title"></select></div>
+                </div>
+                <div class="row g-2 mb-2">
+                    <div class="col-6"><label class="form-label" style="font-size:12px;">연락처</label><input type="text" class="form-control form-control-sm rounded-0" id="new-phone" placeholder="010-0000-0000"></div>
+                    <div class="col-6" data-req-perm="SALARY_UPDATE"><label class="form-label" style="font-size:12px;">연봉 (원, 변경 시만 입력)</label><input type="number" class="form-control form-control-sm rounded-0" id="new-salary"  min="0"></div>
+                </div>
+                <label>초기 비밀번호<input type="password" class="form-control" id="initial-password" autocomplete="new-password" required></label>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-dark btn-sm rounded-0" onclick="addEmployee()">등록하기</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 사원 정보 수정 모달 -->
+<div class="modal fade" id="editEmpModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content rounded-0">
+            <div class="modal-header">
+                <h5 class="modal-title fs-6 fw-bold">사원 인사·급여 정보 변경</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="edit-id">
+                <div class="mb-2"><label class="form-label" style="font-size:12px;">대상 사원</label><input type="text" class="form-control form-control-sm rounded-0 bg-light" id="edit-header" readonly></div>
+                <div class="row g-2 mb-2">
+                    <div class="col-6"><label class="form-label" style="font-size:12px;">소속부서</label><select class="form-select form-select-sm rounded-0" id="edit-dept" onchange="filterTeamSelect('edit-dept', 'edit-team')"></select></div>
+                    <div class="col-6"><label class="form-label" style="font-size:12px;">소속팀</label><select class="form-select form-select-sm rounded-0" id="edit-team"></select></div>
+                </div>
+                <div class="row g-2 mb-2">
+                    <div class="col-6"><label class="form-label" style="font-size:12px;">직급</label><select class="form-select form-select-sm rounded-0" id="edit-grade"></select></div>
+                    <div class="col-6"><label class="form-label" style="font-size:12px;">직책</label><select class="form-select form-select-sm rounded-0" id="edit-title"></select></div>
+                </div>
+                <div class="row g-2 mb-2">
+                    <div class="col-6" data-req-perm="SALARY_UPDATE"><label class="form-label" style="font-size:12px;">연봉 (원, 변경 시만 입력)</label><input type="number" class="form-control form-control-sm rounded-0" id="edit-salary" min="0"></div>
+                    <div class="col-6"><label class="form-label" style="font-size:12px;">계정 활성 상태</label>
+                        <select class="form-select form-select-sm rounded-0" id="edit-active">
+                            <option value="true">활성 (재직)</option>
+                            <option value="false">비활성 (퇴사/잠금)</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-dark btn-sm rounded-0" onclick="saveEmployeeEdit()">변경사항 저장</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+{{> layout/footer}}
+
+<script>
+    let currentPage = 0;
+    let cachedEmployees = [];
+    let orgMeta = { departments: [], teams: [], grades: [], titles: [] };
+
+    async function loadOrgMeta() {
+        const data = await api.get('/api/employees/options');
+        orgMeta = {
+            departments: data.departments || [],
+            teams: data.teams || [],
+            grades: data.grades || [],
+            titles: data.titles || []
+        };
+
+        ['new-dept', 'edit-dept'].forEach(id => {
+            document.getElementById(id).innerHTML = orgMeta.departments
+                    .map(d => `<option value="${d.id}">${erpUI.escapeHtml(d.name)}</option>`).join('');
+        });
+        ['new-grade', 'edit-grade'].forEach(id => {
+            document.getElementById(id).innerHTML = orgMeta.grades
+                    .map(g => `<option value="${g.id}">${erpUI.escapeHtml(g.name)}</option>`).join('');
+        });
+        ['new-title', 'edit-title'].forEach(id => {
+            document.getElementById(id).innerHTML = '<option value="">직책 미지정</option>' + orgMeta.titles
+                    .map(t => `<option value="${t.id}">${erpUI.escapeHtml(t.name)}</option>`).join('');
+        });
+
+        filterTeamSelect('new-dept', 'new-team');
+        filterTeamSelect('edit-dept', 'edit-team');
+    }
+
+    function filterTeamSelect(deptSelectId, teamSelectId, selectedTeamId = null) {
+        const deptId = Number(document.getElementById(deptSelectId).value);
+        const filteredTeams = orgMeta.teams.filter(t => Number(t.departmentId) === deptId);
+        const teamEl = document.getElementById(teamSelectId);
+        teamEl.innerHTML = '<option value="">팀 미지정</option>' +
+                filteredTeams.map(t => `<option value="${t.id}">${erpUI.escapeHtml(t.name)}</option>`).join('');
+        if (selectedTeamId) {
+            teamEl.value = String(selectedTeamId);
+        }
+    }
+
+    async function loadHREmployees(page = 0) {
+        currentPage = page;
+        const keyword = document.getElementById('hr-keyword').value.trim();
+        const res = await api.get('/api/employees', { page, size: 10, keyword });
+        cachedEmployees = res?.content || [];
+        document.getElementById('hr-total-count').innerText = res?.totalElements ?? cachedEmployees.length;
+
+        const tbody = document.getElementById('emp-list');
+        tbody.innerHTML = cachedEmployees.length === 0
+                ? '<tr><td colspan="8" class="text-center text-muted py-4">검색 결과가 없습니다.</td></tr>'
+                : cachedEmployees.map(u => {
+                    const salaryText = (u.annualSalary !== null && u.annualSalary !== undefined)
+                            ? `${Number(u.annualSalary).toLocaleString()}원`
+                            : '<span class="text-muted">상세에서 확인</span>';
+                    const statusBadge = u.active !== false
+                            ? '<span class="badge bg-success rounded-0">활성</span>'
+                            : '<span class="badge bg-danger rounded-0">비활성</span>';
+                    return `<tr>
+                <td>${erpUI.escapeHtml(u.employeeNumber)}</td>
+                <td><a href="/employees/${u.id}" class="fw-bold text-dark text-decoration-none">${erpUI.escapeHtml(u.employeeName)}</a></td>
+                <td>${erpUI.escapeHtml(u.departmentName || '-')} / ${erpUI.escapeHtml(u.teamName || '-')}</td>
+                <td>${erpUI.escapeHtml(u.gradeName || '-')} / ${erpUI.escapeHtml(u.titleName || '-')}</td>
+                <td>${salaryText}</td>
+                <td><span class="badge ${u.role === 'ADMIN' ? 'bg-dark' : 'bg-secondary'} rounded-0">${erpUI.escapeHtml(u.isSystemAdmin ? 'ADMIN' : 'USER')}</span></td>
+                <td>${statusBadge}</td>
+                <td>
+                    <button class="btn btn-outline-dark btn-sm rounded-0 py-0" style="font-size:11px;" onclick="openEditModal(${u.id})">수정</button>
+                    <a data-req-perm="PERMISSION_MANAGE" href="/permissions/employees/${u.id}" class="btn btn-outline-secondary btn-sm rounded-0 py-0" style="font-size:11px;">권한</a>
+                </td>
+            </tr>`;
+                }).join('');
+
+        erpUI.renderPagination('hr-pagination', currentPage, res?.totalPages ?? 1, loadHREmployees);
+    }
+
+    function openAddModal() {
+        filterTeamSelect('new-dept', 'new-team');
+        new bootstrap.Modal(document.getElementById('addEmpModal')).show();
+    }
+
+    async function addEmployee() {
+        const teamVal = document.getElementById('new-team').value;
+        const payload = {
+            employeeNumber: document.getElementById('new-empno').value.trim(),
+            employeeName: document.getElementById('new-name').value.trim(),
+            departmentId: Number(document.getElementById('new-dept').value),
+            teamId: teamVal ? Number(teamVal) : null,
+            gradeId: Number(document.getElementById('new-grade').value),
+            titleId: Number(document.getElementById('new-title').value),
+            phone: document.getElementById('new-phone').value.trim(),
+            annualSalary: document.getElementById('new-salary').value || undefined,
+            password: document.getElementById('initial-password').value
+        };
+        if (!payload.employeeNumber || !payload.employeeName) { alert('사번과 이름을 입력하세요.'); return; }
+        try {
+            await api.post('/api/employees/new', payload);
+            document.getElementById('initial-password').value = ''; alert('신규 사원이 등록되었습니다.');
+            bootstrap.Modal.getInstance(document.getElementById('addEmpModal')).hide();
+            loadHREmployees(0);
+        } catch (err) {
+            alert(err.message);
+        }
+    }
+
+    function openEditModal(id) {
+        const target = cachedEmployees.find(u => u.id === id);
+        if (!target) return;
+        document.getElementById('edit-id').value = target.id;
+        document.getElementById('edit-header').value = `[${target.employeeNumber}] ${target.employeeName}`;
+        if (target.departmentId) {
+            document.getElementById('edit-dept').value = String(target.departmentId);
+            filterTeamSelect('edit-dept', 'edit-team', target.teamId);
+        }
+        if (target.gradeId) document.getElementById('edit-grade').value = String(target.gradeId);
+        document.getElementById('edit-title').value = target.titleId || '';
+        document.getElementById('edit-active').value = String(target.active !== false);
+        document.getElementById('edit-salary').value = '';
+        new bootstrap.Modal(document.getElementById('editEmpModal')).show();
+    }
+
+    async function saveEmployeeEdit() {
+        const id = document.getElementById('edit-id').value;
+        const teamVal = document.getElementById('edit-team').value;
+        const payload = {
+            departmentId: Number(document.getElementById('edit-dept').value),
+            teamId: teamVal ? Number(teamVal) : null,
+            gradeId: Number(document.getElementById('edit-grade').value),
+            titleId: Number(document.getElementById('edit-title').value),
+            annualSalary: document.getElementById('edit-salary').value || undefined,
+            active: document.getElementById('edit-active').value === 'true',
+
+        };
+        try {
+            await api.put(`/api/employees/${id}`, payload);
+            alert('사원 정보가 수정되었습니다.');
+            bootstrap.Modal.getInstance(document.getElementById('editEmpModal')).hide();
+            loadHREmployees(currentPage);
+        } catch (err) {
+            alert(err.message);
+        }
+    }
+
+    function downloadExcel() {
+        api.downloadExcel('/api/employees/excel', { keyword: document.getElementById('hr-keyword').value.trim() });
+    }
+
+    document.addEventListener('DOMContentLoaded', async () => {
+        document.getElementById('hrSearchForm').addEventListener('submit', (e) => { e.preventDefault(); loadHREmployees(0); });
+        document.getElementById('btnResetHR').addEventListener('click', () => { document.getElementById('hr-keyword').value = ''; loadHREmployees(0); });
+        await loadOrgMeta();
+        await loadHREmployees(0);
+        const match = location.pathname.match(/employees\/(\d+)\/edit/);
+        if (match) {
+            const emp = await api.get('/api/employees/' + match[1]);
+            cachedEmployees.unshift(emp);
+            openEditModal(emp.id);
+        }
+    });
+</script>

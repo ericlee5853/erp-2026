@@ -1,0 +1,72 @@
+{{> layout/header}}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h5 class="fw-bold mb-0">사원 상세 정보</h5>
+    <div class="d-flex gap-2">
+        <a id="btnEditEmp" data-req-perm="EMPLOYEE_UPDATE" href="#" class="btn btn-erp btn-sm">인사정보 수정</a>
+        <a id="btnPermEmp" data-req-perm="PERMISSION_MANAGE" href="#" class="btn btn-outline-primary btn-sm">권한 관리</a>
+        <a href="/employees" class="btn btn-outline-secondary btn-sm">목록</a>
+    </div>
+</div>
+
+<div class="erp-card p-4 mb-3" style="max-width: 720px;">
+    <table class="table table-bordered mb-0">
+        <tr><th class="bg-light" style="width: 150px;">사번</th><td id="detEmpNo">-</td></tr>
+        <tr><th class="bg-light">이름</th><td id="detName">-</td></tr>
+        <tr><th class="bg-light">부서</th><td id="detDept">-</td></tr>
+        <tr><th class="bg-light">팀</th><td id="detTeam">-</td></tr>
+        <tr><th class="bg-light">직급</th><td id="detGrade">-</td></tr>
+        <tr><th class="bg-light">직책</th><td id="detTitle">-</td></tr>
+        <tr><th class="bg-light">연봉</th><td id="detSalary">권한 없음 / 미등록</td></tr>
+    </table>
+</div>
+
+<!-- 연봉 등록·수정 폼 (연봉 수정 권한자용) -->
+<div class="erp-card p-4" data-req-perm="SALARY_UPDATE" style="max-width: 720px;">
+    <h6 class="fw-bold mb-2">연봉 등록 · 수정</h6>
+    <form id="salaryForm" class="d-flex gap-2">
+        <input type="number" name="annualSalary" id="inputSalary" min="0" max="999999999999999" class="form-control" placeholder="원 단위 금액 입력" required>
+        <button type="submit" class="btn btn-erp text-nowrap">연봉 저장</button>
+    </form>
+</div>
+
+{{> layout/footer}}
+
+<script>
+    const empId = window.location.pathname.split('/').pop();
+
+    document.addEventListener('DOMContentLoaded', async () => {
+        document.getElementById('btnEditEmp').href = `/employees/${empId}/edit`;
+        document.getElementById('btnPermEmp').href = `/permissions/employees/${empId}`;
+
+        try {
+            const emp = await api.get(`/api/employees/${empId}`);
+            document.getElementById('detEmpNo').textContent = emp.employeeNumber;
+            document.getElementById('detName').textContent = emp.employeeName;
+            document.getElementById('detDept').textContent = emp.departmentName || '-';
+            document.getElementById('detTeam').textContent = emp.teamName || '-';
+            document.getElementById('detGrade').textContent = emp.gradeName || '-';
+            document.getElementById('detTitle').textContent = emp.titleName || '-';
+
+            if (emp.annualSalary !== undefined && emp.annualSalary !== null) {
+                document.getElementById('detSalary').textContent = `${Number(emp.annualSalary).toLocaleString()}원`;
+                document.getElementById('inputSalary').value = emp.annualSalary;
+            }
+        } catch (err) {
+            alert(err.message);
+            if (err.status === 403) window.location.href = '/403';
+        }
+
+        document.getElementById('salaryForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const annualSalary = Number(document.getElementById('inputSalary').value);
+            try {
+                await api.post(`/api/employees/${empId}/salary`, { annualSalary });
+                alert('연봉이 저장되었습니다.');
+                location.reload();
+            } catch (err) {
+                alert(err.message);
+            }
+        });
+    });
+</script>

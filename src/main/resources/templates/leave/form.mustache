@@ -1,0 +1,72 @@
+{{> layout/header}}
+
+<div class="d-flex justify-content-between align-items-center mb-3 border-bottom pb-2">
+    <h1 class="h5 fw-bold mb-0">휴가 / 연차 신청서</h1>
+    <a href="/leave/list" class="btn btn-outline-secondary btn-sm rounded-0">목록으로</a>
+</div>
+
+<div class="card card-enterprise p-4" style="max-width: 600px;">
+    <div class="alert alert-light border rounded-0 py-2 mb-3" style="font-size: 12px;">
+        현재 신청 가능 연차: <strong class="text-primary" id="form-available-days">-</strong>일
+        (잔여 <span id="form-remaining-days">-</span>일 / 승인대기 <span id="form-pending-days">-</span>일)
+    </div>
+
+    <form id="leaveForm">
+        <div class="mb-3">
+            <label class="form-label fw-bold" style="font-size: 12px;">휴가 종류 <span class="text-danger">*</span></label>
+            <select id="leaveTypeId" class="form-select form-select-sm rounded-0" required>
+            </select>
+        </div>
+        <div class="row g-2 mb-3">
+            <div class="col-6">
+                <label class="form-label fw-bold" style="font-size: 12px;">시작일 <span class="text-danger">*</span></label>
+                <input type="date" id="startDate" class="form-control form-control-sm rounded-0" required>
+            </div>
+            <div class="col-6">
+                <label class="form-label fw-bold" style="font-size: 12px;">종료일 <span class="text-danger">*</span></label>
+                <input type="date" id="endDate" class="form-control form-control-sm rounded-0" required>
+            </div>
+        </div>
+        <div class="mb-3">
+            <label class="form-label fw-bold" style="font-size: 12px;">신청 사유 <span class="text-danger">*</span></label>
+            <textarea id="reason" class="form-control form-control-sm rounded-0" rows="3" placeholder="휴가 사유를 입력하세요" required></textarea>
+        </div>
+        <div class="d-flex justify-content-end gap-2">
+            <a href="/leave/list" class="btn btn-secondary btn-sm rounded-0">취소</a>
+            <button type="submit" class="btn btn-dark btn-sm rounded-0">신청하기</button>
+        </div>
+    </form>
+</div>
+
+{{> layout/footer}}
+
+<script>
+    document.addEventListener('DOMContentLoaded', async () => {
+        try {
+            const bal = await api.get('/api/leave/summary');
+            document.getElementById("leaveTypeId").replaceChildren(...bal.leaveTypes.map(t => new Option(t.name, t.id)));
+            document.getElementById('form-available-days').textContent = bal.availableDays ?? 0;
+            document.getElementById('form-remaining-days').textContent = bal.remainingDays ?? 0;
+            document.getElementById('form-pending-days').textContent = bal.pendingDays ?? 0;
+        } catch (err) {
+            alert(err.message);
+        }
+
+        document.getElementById('leaveForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const payload = {
+                leaveTypeId: Number(document.getElementById('leaveTypeId').value),
+                startDate: document.getElementById('startDate').value,
+                endDate: document.getElementById('endDate').value,
+                reason: document.getElementById('reason').value.trim()
+            };
+            try {
+                await api.post('/api/leave/new', payload);
+                alert('휴가 신청이 접수되었습니다.');
+                window.location.href = '/leave/list';
+            } catch (err) {
+                alert(err.message);
+            }
+        });
+    });
+</script>

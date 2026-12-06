@@ -1,0 +1,204 @@
+{{> layout/header}}
+
+<div class="d-flex justify-content-between align-items-center mb-3 border-bottom pb-2">
+    <h1 class="h5 fw-bold mb-0">비품 신청 및 재고 관리</h1>
+    <div class="d-flex gap-2">
+        <button type="button" class="btn btn-outline-dark btn-sm rounded-0" onclick="downloadAssetExcel()">엑셀 다운로드</button>
+        <button class="btn btn-dark btn-sm rounded-0" data-bs-toggle="modal" data-bs-target="#assetModal">+ 비품 신청</button>
+    </div>
+</div>
+
+<!-- 상단 품목별 현재고 현황 카드 -->
+<div class="row g-2 mb-3" id="stock-cards"></div>
+
+<!-- 하단 비품 신청 내역 -->
+<div class="card card-enterprise" style="min-height: 360px; display: flex; flex-direction: column; justify-content: space-between;">
+    <div>
+        <div class="card-header-enterprise px-3 py-2 d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <div class="d-flex align-items-center gap-3">
+                <div class="btn-group btn-group-sm" id="assetBoxTabs">
+                    <button type="button" class="btn btn-outline-secondary rounded-0 filter-btn active" data-box="mine">내 신청함</button>
+                    <button type="button" class="btn btn-outline-secondary rounded-0 filter-btn" data-box="approval" data-req-perm="ASSET_APPROVE">결재함</button>
+                </div>
+                <span>비품 신청 내역 (총 <strong id="asset-total-count">0</strong>건)</span>
+            </div>
+            <div class="btn-group btn-group-sm" role="group" id="assetStatusGroup">
+                <button type="button" class="btn btn-outline-secondary rounded-0 filter-btn active" onclick="setAssetFilter('ALL', this)">전체</button>
+                <button type="button" class="btn btn-outline-secondary rounded-0 filter-btn" onclick="setAssetFilter('PENDING', this)">대기</button>
+                <button type="button" class="btn btn-outline-secondary rounded-0 filter-btn" onclick="setAssetFilter('APPROVED', this)">승인</button>
+                <button type="button" class="btn btn-outline-secondary rounded-0 filter-btn" onclick="setAssetFilter('REJECTED', this)">반려</button>
+            </div>
+        </div>
+        <div class="p-3 pb-0">
+            <table class="table table-hover table-enterprise mb-0">
+                <thead>
+                <tr>
+                    <th style="width: 12%;">신청자</th>
+                    <th style="width: 22%;">품목</th>
+                    <th style="width: 8%;">수량</th>
+                    <th style="width: 26%;">사유</th>
+                    <th style="width: 10%;">상태</th>
+                    <th style="width: 10%;">결재자</th>
+                    <th style="width: 12%;">관리</th>
+                </tr>
+                </thead>
+                <tbody id="asset-list"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <nav class="p-3 pt-2 mt-2 border-top" id="asset-pagination"></nav>
+</div>
+
+<!-- 비품 신청 모달 -->
+<div class="modal fade" id="assetModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content rounded-0">
+            <div class="modal-header">
+                <h5 class="modal-title fs-6 fw-bold">비품 지급 신청서</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="mb-2">
+                    <label class="form-label" style="font-size:12px;">비품 선택 <span class="text-danger">*</span></label>
+                    <select class="form-select form-select-sm rounded-0" id="asset-item"></select>
+                </div>
+                <div class="mb-2">
+                    <label class="form-label" style="font-size:12px;">신청 수량 <span class="text-danger">*</span></label>
+                    <input type="number" class="form-control form-control-sm rounded-0" id="asset-qty" value="1" min="1">
+                </div>
+                <div class="mb-2">
+                    <label class="form-label" style="font-size:12px;">신청 사유</label>
+                    <textarea class="form-control form-control-sm rounded-0" rows="2" id="asset-reason" placeholder="예: 신규 입사자 지급용"></textarea>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary btn-sm rounded-0" data-bs-dismiss="modal">취소</button>
+                <button type="button" class="btn btn-dark btn-sm rounded-0" onclick="submitAsset()">신청하기</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+{{> layout/footer}}
+
+<script>
+    let currentPage = 0;
+    let currentBox = 'mine';
+    let currentStatusFilter = 'ALL';
+
+    function setAssetFilter(status, btn) {
+        currentStatusFilter = status;
+        document.querySelectorAll('#assetStatusGroup .filter-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        loadAssets(0);
+    }
+
+    async function loadAssets(page = 0) {
+        currentPage = page;
+        const [itemsRes, res] = await Promise.all([
+            api.get('/api/asset/new'),
+            api.get('/api/asset/list', { page, size: 8, box: currentBox, status: currentStatusFilter === 'ALL' ? '' : currentStatusFilter })
+        ]);
+
+        const items = Array.isArray(itemsRes) ? itemsRes : [];
+        document.getElementById('stock-cards').innerHTML = items.filter(i => i.stockQty != null).map(item => {
+            const limit = item.reorderLevel ?? 5;
+            const isLow = item.stockQty <= limit;
+            return `
+        <div class="col-md-4">
+            <div class="card card-enterprise p-2 ${isLow ? 'border-danger' : ''}">
+                <div class="d-flex justify-content-between align-items-center mb-1">
+                    <span class="badge bg-light text-dark border rounded-0" style="font-size:10px;">${erpUI.escapeHtml(item.categoryName || '일반')}</span>
+                    <span class="text-muted" style="font-size:11px;">단가: ${Number(item.unitPrice || 0).toLocaleString()}원</span>
+                </div>
+                <div class="fw-bold fs-6">${erpUI.escapeHtml(item.name)}</div>
+                <div style="font-size:12px;">
+                    현재고: <span class="fw-bold ${isLow ? 'text-danger' : 'text-dark'}">${item.stockQty}개</span>
+                    <span class="text-muted" style="font-size:11px;">(부족기준: ${limit}개 이하)</span>
+                </div>
+            </div>
+        </div>`;
+        }).join('');
+
+        document.getElementById('asset-item').innerHTML = items
+                .map(i => `<option value="${i.id}">${erpUI.escapeHtml(i.name)}${i.stockQty == null ? '' : ' (현재고: ' + i.stockQty + '개)'}</option>`).join('');
+
+        const list = res?.content || [];
+        document.getElementById('asset-total-count').innerText = res?.totalElements ?? list.length;
+
+        const tbody = document.getElementById('asset-list');
+        tbody.innerHTML = list.length === 0
+                ? '<tr><td colspan="7" class="text-center text-muted py-4">해당 조건의 비품 신청 내역이 없습니다.</td></tr>'
+                : list.map(a => {
+                    let btns = '<span class="text-muted" style="font-size:11px;">-</span>';
+                    if (currentBox === 'approval' && a.status === 'PENDING') {
+                        btns = `
+                    <button class="btn btn-sm btn-dark rounded-0 py-0" style="font-size:11px;" onclick="handleAsset(${a.id}, 'APPROVED')">승인</button>
+                    <button class="btn btn-sm btn-outline-dark rounded-0 py-0" style="font-size:11px;" onclick="handleAsset(${a.id}, 'REJECTED')">반려</button>
+                `;
+                    }
+                    return `<tr>
+                <td>${erpUI.escapeHtml(a.employeeName)}</td>
+                <td><a href="/asset/${a.id}" class="fw-bold text-dark text-decoration-none">${erpUI.escapeHtml(a.itemName)}</a></td>
+                <td>${a.quantity}</td>
+                <td>${erpUI.escapeHtml(a.reason || '-')}</td>
+                <td>${erpUI.renderBadge(a.status)}</td>
+                <td>${erpUI.escapeHtml(a.decidedByName || '-')}</td>
+                <td>${btns}</td>
+            </tr>`;
+                }).join('');
+
+        erpUI.renderPagination('asset-pagination', currentPage, res?.totalPages ?? 1, loadAssets);
+    }
+
+    async function submitAsset() {
+        const itemId = parseInt(document.getElementById('asset-item').value, 10);
+        const quantity = parseInt(document.getElementById('asset-qty').value, 10);
+        const reason = document.getElementById('asset-reason').value.trim();
+
+        if (!itemId || !quantity || quantity <= 0) { alert('수량을 올바르게 입력하세요.'); return; }
+        try {
+            await api.post('/api/asset/new', { itemId, quantity, reason: reason || '-' });
+            alert('비품 신청이 접수되었습니다.');
+            bootstrap.Modal.getInstance(document.getElementById('assetModal')).hide();
+            loadAssets(0);
+        } catch (err) {
+            alert(err.message);
+        }
+    }
+
+    async function handleAsset(id, status) {
+        let rejectReason = null;
+        if (status === 'REJECTED') {
+            rejectReason = prompt('반려 사유를 입력하세요:');
+            if (!rejectReason) return;
+        }
+        try {
+            await api.patch(`/api/asset/${id}/status`, { decision: status, rejectReason });
+            alert(status === 'APPROVED' ? '승인 및 재고 차감 완료되었습니다.' : '반려 처리되었습니다.');
+            loadAssets(currentPage);
+        } catch (err) {
+            alert(err.message);
+        }
+    }
+
+    function downloadAssetExcel() {
+        api.downloadExcel('/api/asset/excel', {
+            box: currentBox,
+            status: currentStatusFilter === 'ALL' ? '' : currentStatusFilter
+        });
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+        document.querySelectorAll('#assetBoxTabs button').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('#assetBoxTabs button').forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                currentBox = btn.dataset.box;
+                loadAssets(0);
+            });
+        });
+        loadAssets(0);
+    });
+</script>
