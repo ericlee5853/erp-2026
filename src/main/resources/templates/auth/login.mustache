@@ -43,10 +43,12 @@
 <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
 <script src="/js/api.js"></script>
 <script>
+    {{#demo}}
     function fillAccount(empNo) {
         document.getElementById('employeeNumber').value = empNo;
         document.getElementById('password').value = '1234';
     }
+    {{/demo}}
 
     document.getElementById('loginForm').addEventListener('submit', async function(e) {
         e.preventDefault();
