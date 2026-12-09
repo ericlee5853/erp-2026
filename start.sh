@@ -7,6 +7,7 @@ sleep 2
 
 # 환경변수로 전달된 인증 키로 Tailscale 연결
 tailscale up --authkey="${TS_AUTHKEY}"
+sleep 10
 
 # Spring Boot (포트 8081) 실행
 exec java -Dserver.port=8081 -Dserver.address=0.0.0.0 -jar app.jar
