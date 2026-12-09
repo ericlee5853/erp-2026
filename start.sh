@@ -9,4 +9,4 @@ sleep 2
 tailscale up --authkey="${TS_AUTHKEY}"
 
 # Spring Boot (포트 8081) 실행
-exec java -Dserver.port=8081 -jar app.jar
+exec java -Dserver.port=8081 -Dserver.address=0.0.0.0 -jar app.jar
